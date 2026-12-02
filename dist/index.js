@@ -30189,8 +30189,15 @@ const CHANGE_ASSESSMENT_COMMIT_REGEX = /<!--\s*change_assessment_commit:"([0-9a-
 const FINAL_RISK_COVERED_COMMIT_REGEX = /<!--\s*final_review_risk_coverage:\s*\{[^}]*"coveredCommitId"\s*:\s*"([0-9a-f]{7,40})"[^}]*\}\s*-->/i;
 const FINAL_RISK_SOURCE_COMMIT_REGEX = /<!--\s*final_review_risk_coverage:\s*\{[^}]*"sourceCommitId"\s*:\s*"([0-9a-f]{7,40})"[^}]*\}\s*-->/i;
 const ACTIONABLE_POSTED_REGEX = /\bActionable comments posted:\s*[1-9]\d*/i;
+const OUTSIDE_DIFF_COMMENTS_REGEX = /\bOutside diff range comments\s*\(\s*[1-9]\d*\s*\)/i;
+const ACTIONABLE_INLINE_REGEX = /<!--\s*actionable-inline:[^>]+-->/i;
+const ACTIONABLE_HEADING_REGEX = /^##\s+Actionable comments\s*$/im;
 const ZERO_ACTIONABLE_REGEX = /\bActionable comments posted:\s*0\b/i;
 const NO_ACTIONABLE_REGEX = /\bNo actionable comments were generated\b/i;
+const NON_ACTIONABLE_ONLY_PATTERNS = [
+    /\bNitpick comments\s*\(\s*[1-9]\d*\s*\)/i,
+    /\bDuplicate comments\s*\(\s*[1-9]\d*\s*\)/i,
+];
 const REVIEWS_AVAILABLE_REGEX = /\bReviews are available now\b/i;
 const REPLY_NOTE_REGEX = /^>?\s*Note:[^\n]*This command is applicable only when automatic reviews are paused\.?[^\n]*$/gim;
 const NON_STATUS_SECTION_REGEXES = [
@@ -30291,11 +30298,17 @@ function evaluateCheckRun(payload) {
         targetCommitSha: checkRun.head_sha,
     };
 }
+function hasActionableReviewFindings(body) {
+    return (ACTIONABLE_POSTED_REGEX.test(body) ||
+        OUTSIDE_DIFF_COMMENTS_REGEX.test(body) ||
+        ACTIONABLE_INLINE_REGEX.test(body) ||
+        ACTIONABLE_HEADING_REGEX.test(body));
+}
 function evaluateReviewObject(review) {
     const state = review.state?.toLowerCase() ?? '';
     const body = review.body ?? '';
     const targetCommitSha = review.commit_id ?? undefined;
-    if (state === 'changes_requested' || ACTIONABLE_POSTED_REGEX.test(body)) {
+    if (state === 'changes_requested' || hasActionableReviewFindings(body)) {
         return {
             kind: 'matched',
             status: 'changes-requested',
@@ -30316,7 +30329,8 @@ function evaluateReviewObject(review) {
     }
     if (state === 'approved' ||
         NO_ACTIONABLE_REGEX.test(body) ||
-        ZERO_ACTIONABLE_REGEX.test(body)) {
+        ZERO_ACTIONABLE_REGEX.test(body) ||
+        NON_ACTIONABLE_ONLY_PATTERNS.some((pattern) => pattern.test(body))) {
         return {
             kind: 'matched',
             status: 'approved',
@@ -30373,7 +30387,8 @@ function evaluateIssueComment(payload) {
     const recentStatusMatch = body.match(RECENT_REVIEW_STATUS_REGEX);
     if (recentStatusMatch) {
         const recentStatusText = recentStatusMatch[1];
-        if (ACTIONABLE_POSTED_REGEX.test(recentStatusText)) {
+        if (ACTIONABLE_POSTED_REGEX.test(recentStatusText) ||
+            OUTSIDE_DIFF_COMMENTS_REGEX.test(recentStatusText)) {
             return {
                 kind: 'matched',
                 status: 'changes-requested',
