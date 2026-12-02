@@ -179,6 +179,113 @@ describe('CodeRabbitProvider pull_request_review events', () => {
     }
   });
 
+  it('marks COMMENTED review with only Outside diff range comments as changes-requested', () => {
+    const payload: WebhookPayload = {
+      action: 'submitted',
+      review: {
+        state: 'commented',
+        commit_id: '22949ec03caf2b45dd4cee75056861198ab282dd',
+        user: { login: 'coderabbitai[bot]' },
+        body: [
+          '<!-- coderabbit-ai-generated:v1 -->',
+          '',
+          '> [!CAUTION]',
+          '> Some comments are outside the diff and can’t be posted inline due to GitHub limitations.',
+          '>',
+          '> **⚠️ Outside diff range comments (1)**',
+          '>',
+          '> <details>',
+          '> <summary><strong>Major</strong> · Keep the direct-work option off <code>main</code>.</summary>',
+          '> </details>',
+        ].join('\n'),
+      },
+    };
+
+    expect(provider.evaluate('pull_request_review', payload)).toEqual({
+      kind: 'matched',
+      status: 'changes-requested',
+      reason: 'CodeRabbit pull_request_review reported actionable findings',
+      targetCommitSha: '22949ec03caf2b45dd4cee75056861198ab282dd',
+    });
+  });
+
+  it('marks COMMENTED review with actionable-findings-layout:v1 as changes-requested', () => {
+    const payload: WebhookPayload = {
+      action: 'submitted',
+      review: {
+        state: 'commented',
+        commit_id: 'b6e24118b2727cbb8b87a94219047e3480c1481c',
+        user: { login: 'coderabbitai[bot]' },
+        body: [
+          '<!-- coderabbit-ai-generated:v1 -->',
+          '',
+          '<!-- actionable-findings-layout:v1 -->',
+          '',
+          '## Actionable comments',
+          '',
+          '<ol>',
+          '<li><!-- actionable-inline:3e6e147c -->Main-tree sessions are not linked.</li>',
+          '</ol>',
+        ].join('\n'),
+      },
+    };
+
+    expect(provider.evaluate('pull_request_review', payload)).toEqual({
+      kind: 'matched',
+      status: 'changes-requested',
+      reason: 'CodeRabbit pull_request_review reported actionable findings',
+      targetCommitSha: 'b6e24118b2727cbb8b87a94219047e3480c1481c',
+    });
+  });
+
+  it('marks COMMENTED review with both Outside diff range and Nitpick comments as changes-requested', () => {
+    const payload: WebhookPayload = {
+      action: 'submitted',
+      review: {
+        state: 'commented',
+        commit_id: 'abc1234',
+        user: { login: 'coderabbitai[bot]' },
+        body: [
+          '<!-- coderabbit-ai-generated:v1 -->',
+          '',
+          '**⚠️ Outside diff range comments (1)**',
+          '',
+          '<details><summary>🧹 Nitpick comments (2)</summary></details>',
+        ].join('\n'),
+      },
+    };
+
+    const result = provider.evaluate('pull_request_review', payload);
+    expect(result.kind).toBe('matched');
+    if (result.kind === 'matched') {
+      expect(result.status).toBe('changes-requested');
+    }
+  });
+
+  it('marks COMMENTED review with only Nitpick comments as approved', () => {
+    const payload: WebhookPayload = {
+      action: 'submitted',
+      review: {
+        state: 'commented',
+        commit_id: 'abc1234',
+        user: { login: 'coderabbitai[bot]' },
+        body: [
+          '<!-- coderabbit-ai-generated:v1 -->',
+          '',
+          '<details>',
+          '<summary>🧹 Nitpick comments (2)</summary>',
+          '</details>',
+        ].join('\n'),
+      },
+    };
+
+    const result = provider.evaluate('pull_request_review', payload);
+    expect(result.kind).toBe('matched');
+    if (result.kind === 'matched') {
+      expect(result.status).toBe('approved');
+    }
+  });
+
   it('ignores reviews from human authors', () => {
     const payload: WebhookPayload = {
       action: 'submitted',
@@ -367,6 +474,48 @@ describe('CodeRabbitProvider issue_comment events', () => {
           '<!-- pre_merge_checks_walkthrough_start -->',
           '| Check skipped - rate limit test |',
           '<!-- pre_merge_checks_walkthrough_end -->',
+        ].join('\n'),
+      },
+    };
+
+    expect(provider.evaluate('issue_comment', payload).kind).toBe('ignored');
+  });
+
+  it('marks recent_review_status with Outside diff range comments as changes-requested', () => {
+    const payload: WebhookPayload = {
+      action: 'edited',
+      issue: { number: 31, pull_request: {} },
+      comment: {
+        user: { login: 'coderabbitai[bot]' },
+        body: [
+          '<!-- coderabbit-ai-generated:v1 -->',
+          '<!-- recent_review_status_start -->',
+          '**⚠️ Outside diff range comments (1)**',
+          '<!-- recent_review_status_end -->',
+          '<!-- change_assessment_commit:"22949ec03caf2b45dd4cee75056861198ab282dd" -->',
+        ].join('\n'),
+      },
+    };
+
+    expect(provider.evaluate('issue_comment', payload)).toEqual({
+      kind: 'matched',
+      status: 'changes-requested',
+      reason: 'CodeRabbit recent review status reported actionable comments',
+      targetCommitSha: '22949ec03caf2b45dd4cee75056861198ab282dd',
+    });
+  });
+
+  it('ignores walkthrough mentioning Outside diff range comments', () => {
+    const payload: WebhookPayload = {
+      action: 'edited',
+      issue: { number: 32, pull_request: {} },
+      comment: {
+        user: { login: 'coderabbitai[bot]' },
+        body: [
+          '<!-- coderabbit-ai-generated:v1 -->',
+          '<!-- walkthrough_start -->',
+          'Detects Outside diff range comments (1) in review body.',
+          '<!-- walkthrough_end -->',
         ].join('\n'),
       },
     };
