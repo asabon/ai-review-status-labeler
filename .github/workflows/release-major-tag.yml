@@ -10,13 +10,13 @@ permissions:
 concurrency:
   group: update-major-release-tag
   cancel-in-progress: false
-  queue: max
 
 jobs:
   update-major-tag:
     # Only move floating major tags (e.g., v1) for stable SemVer tags (vX.Y.Z).
     if: ${{ !github.event.release.prerelease && !github.event.release.draft }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

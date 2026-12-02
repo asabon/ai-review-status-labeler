@@ -5,13 +5,19 @@ on:
     branches: [main]
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -34,5 +40,10 @@ jobs:
       - name: Build bundle and verify dist is up to date
         run: |
           npm run build
-          git diff --exit-code dist/
+          if [[ -n "$(git status --porcelain dist/)" ]]; then
+            echo "dist/ is out of date or has untracked files:"
+            git status --short dist/
+            git diff dist/
+            exit 1
+          fi
 
