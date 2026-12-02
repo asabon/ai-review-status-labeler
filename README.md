@@ -27,8 +27,8 @@ A GitHub Action that inspects AI code review results (e.g., CodeRabbit) and sync
 | :--- | :--- | :--- | :--- |
 | **Not Reviewed** | `ai: not-reviewed` | `#cfd3d7` | `pull_request` / `pull_request_target` (`synchronize`) when the PR already has an AI status label (`ai: approved`, `ai: changes-requested`, `ai: skipped`, or `ai: not-reviewed`), or when automatic review is disabled/skipped (e.g., `check_run` `skipped`, `< 10 stars` skip banner, or automatic reviews paused). Unlabeled PRs without a CodeRabbit skip event remain unlabeled on `synchronize`. |
 | **Skipped / Throttled** | `ai: skipped` | `#fbca04` | `check_run` concludes with non-`success` / non-`skipped` (e.g., `failure`, `timed_out`, `cancelled`), or review/comment indicates rate limiting (`Review rate limited.`). |
-| **Actionable Findings** | `ai: changes-requested` | `#d93f0b` | `pull_request_review` has state `changes_requested` or `Actionable comments posted: N` (`N > 0`), or review summary reports actionable comments. |
-| **Approved / Clean** | `ai: approved` | `#0e8a16` | Review summary reports `No actionable comments were generated` / `Actionable comments posted: 0`, or `pull_request_review` has state `approved`. |
+| **Actionable Findings** | `ai: changes-requested` | `#d93f0b` | `pull_request_review` has state `changes_requested` or reports actionable findings (`Actionable comments posted: N` (`N > 0`), `Outside diff range comments (N)` (`N > 0`), or `## Actionable comments`), or review summary reports actionable comments. |
+| **Approved / Clean** | `ai: approved` | `#0e8a16` | Review summary or `pull_request_review` reports `No actionable comments were generated` / `Actionable comments posted: 0` (or only non-actionable `Nitpick` / `Duplicate` comments), or `pull_request_review` has state `approved`. |
 
 ---
 
