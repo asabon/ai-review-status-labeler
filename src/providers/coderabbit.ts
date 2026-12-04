@@ -1,4 +1,4 @@
-import {
+import type {
   EvaluationResult,
   ProviderAdapter,
   ProviderFallbackCheck,
@@ -12,15 +12,13 @@ const CODERABBIT_BOT_LOGINS = new Set(['coderabbitai[bot]', 'coderabbitai']);
 
 const RECENT_REVIEW_STATUS_REGEX =
   /<!--\s*recent_review_status_start\s*-->([\s\S]*?)<!--\s*recent_review_status_end\s*-->/i;
-const SKIP_REVIEW_MARKER_REGEX =
-  /<!--\s*This is an auto-generated comment:\s*skip review by coderabbit\.ai\s*-->/i;
+const SKIP_REVIEW_MARKER_REGEX = /<!--\s*This is an auto-generated comment:\s*skip review by coderabbit\.ai\s*-->/i;
 const SKIP_REVIEW_BLOCK_REGEX =
   /<!--\s*This is an auto-generated comment:\s*skip review by coderabbit\.ai\s*-->[\s\S]*?<!--\s*end of auto-generated comment:\s*skip review by coderabbit\.ai\s*-->/gi;
 const REVIEWED_COVERAGE_MARKER_REGEX =
   /<!--\s*final_review_risk_coverage:\s*\{[^}]*"kind"\s*:\s*"reviewed"[^}]*\}\s*-->/i;
 
-const CHANGE_ASSESSMENT_COMMIT_REGEX =
-  /<!--\s*change_assessment_commit:"([0-9a-f]{7,40})"\s*-->/i;
+const CHANGE_ASSESSMENT_COMMIT_REGEX = /<!--\s*change_assessment_commit:"([0-9a-f]{7,40})"\s*-->/i;
 const FINAL_RISK_COVERED_COMMIT_REGEX =
   /<!--\s*final_review_risk_coverage:\s*\{[^}]*"coveredCommitId"\s*:\s*"([0-9a-f]{7,40})"[^}]*\}\s*-->/i;
 const FINAL_RISK_SOURCE_COMMIT_REGEX =
@@ -264,10 +262,7 @@ function evaluateIssueComment(payload: WebhookPayload): EvaluationResult {
   const recentStatusMatch = body.match(RECENT_REVIEW_STATUS_REGEX);
   if (recentStatusMatch) {
     const recentStatusText = recentStatusMatch[1];
-    if (
-      ACTIONABLE_POSTED_REGEX.test(recentStatusText) ||
-      OUTSIDE_DIFF_COMMENTS_REGEX.test(recentStatusText)
-    ) {
+    if (ACTIONABLE_POSTED_REGEX.test(recentStatusText) || OUTSIDE_DIFF_COMMENTS_REGEX.test(recentStatusText)) {
       return {
         kind: 'matched',
         status: 'changes-requested',
@@ -275,10 +270,7 @@ function evaluateIssueComment(payload: WebhookPayload): EvaluationResult {
         targetCommitSha,
       };
     }
-    if (
-      NO_ACTIONABLE_REGEX.test(recentStatusText) ||
-      ZERO_ACTIONABLE_REGEX.test(recentStatusText)
-    ) {
+    if (NO_ACTIONABLE_REGEX.test(recentStatusText) || ZERO_ACTIONABLE_REGEX.test(recentStatusText)) {
       return {
         kind: 'matched',
         status: 'approved',
@@ -309,9 +301,7 @@ function evaluateIssueComment(payload: WebhookPayload): EvaluationResult {
   // CodeRabbit may keep the initial skip-review banner in a summary comment even after
   // a manual review adds final_review_risk_coverage with kind="reviewed".
   const hasReviewedCoverage = REVIEWED_COVERAGE_MARKER_REGEX.test(body);
-  const bodyWithoutStaleSkipBanner = hasReviewedCoverage
-    ? body.replace(SKIP_REVIEW_BLOCK_REGEX, '')
-    : body;
+  const bodyWithoutStaleSkipBanner = hasReviewedCoverage ? body.replace(SKIP_REVIEW_BLOCK_REGEX, '') : body;
 
   const textStatus = evaluateSkipOrRateLimitText(bodyWithoutStaleSkipBanner);
   if (textStatus === 'skipped') {

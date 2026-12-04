@@ -1,7 +1,7 @@
 import * as core from '@actions/core';
 import * as github from '@actions/github';
 import { runAction } from './runner.js';
-import { ActionInputs, WebhookPayload } from './types.js';
+import type { ActionInputs, WebhookPayload } from './types.js';
 
 function readInputs(): ActionInputs {
   return {
@@ -35,4 +35,3 @@ async function main(): Promise<void> {
 }
 
 void main();
-

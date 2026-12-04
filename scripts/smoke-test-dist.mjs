@@ -60,10 +60,7 @@ try {
   const hasIgnoredStatus =
     /status<<[^\r\n]+\r?\nignored\r?\n/.test(outputContent) || /^status=ignored$/m.test(outputContent);
 
-  assert.ok(
-    hasIgnoredStatus,
-    `Expected GITHUB_OUTPUT to contain status=ignored, got:\n${outputContent}`,
-  );
+  assert.ok(hasIgnoredStatus, `Expected GITHUB_OUTPUT to contain status=ignored, got:\n${outputContent}`);
 
   console.log('Smoke test passed: dist/index.js exited 0 with status=ignored');
 } finally {

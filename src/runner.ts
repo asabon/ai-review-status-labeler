@@ -1,13 +1,8 @@
 import * as core from '@actions/core';
 import { getOctokit } from '@actions/github';
-import {
-  getHttpStatus,
-  markNotReviewedIfManaged,
-  OctokitClient,
-  syncStatusLabels,
-} from './labels.js';
+import { getHttpStatus, markNotReviewedIfManaged, type OctokitClient, syncStatusLabels } from './labels.js';
 import { getProvider } from './providers/index.js';
-import { ActionInputs, ActionStatus, WebhookPayload } from './types.js';
+import type { ActionInputs, ActionStatus, WebhookPayload } from './types.js';
 import { commitShasMatch } from './utils.js';
 
 export interface RunOutcome {
@@ -160,15 +155,12 @@ export async function runAction(params: {
     return { status: 'ignored', label: '' };
   }
 
-  const targetCommitSha =
-    evaluation.kind === 'matched' ? evaluation.targetCommitSha : fallbackCheck?.targetCommitSha;
+  const targetCommitSha = evaluation.kind === 'matched' ? evaluation.targetCommitSha : fallbackCheck?.targetCommitSha;
 
   // Fallback paths cannot trust the event snapshot's head SHA (a commit may have
   // been pushed since the check_run/comment event fired), so always fetch live.
   let currentHeadSha =
-    evaluation.kind === 'ignored'
-      ? await fetchLiveHeadSha(octokit, owner, repo, pr.number)
-      : pr.headSha;
+    evaluation.kind === 'ignored' ? await fetchLiveHeadSha(octokit, owner, repo, pr.number) : pr.headSha;
   if (targetCommitSha && !currentHeadSha) {
     currentHeadSha = await fetchLiveHeadSha(octokit, owner, repo, pr.number);
   }
