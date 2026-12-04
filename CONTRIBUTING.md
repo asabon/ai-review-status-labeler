@@ -19,7 +19,7 @@ npm run build
 ```
 
 > [!IMPORTANT]
-> GitHub Actions executes `dist/index.js` directly from the repository. Whenever you modify files under `src/`, run `npm run build` and include the updated `dist/` artifacts in your commit. CI checks `git diff --exit-code dist/` on every pull request.
+> GitHub Actions executes `dist/index.js` directly from the repository. Whenever you modify files under `src/` or update bundled runtime dependencies in `package.json` / `package-lock.json` (including Dependabot PRs for runtime dependencies), run `npm run build` and include the updated `dist/` artifacts in your commit. CI checks `git status --porcelain dist/` on every pull request.
 
 ---
 
