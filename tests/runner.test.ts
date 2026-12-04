@@ -1,8 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as core from '@actions/core';
-import { OctokitClient } from '../src/labels.js';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { OctokitClient } from '../src/labels.js';
 import { runAction } from '../src/runner.js';
-import { ActionInputs, WebhookPayload } from '../src/types.js';
+import type { ActionInputs, WebhookPayload } from '../src/types.js';
 
 vi.mock('@actions/core', () => ({
   info: vi.fn(),
@@ -222,9 +222,7 @@ describe('runAction', () => {
   it('resolves PR via commit lookup when check_run.pull_requests is empty', async () => {
     const mock = createMockOctokit({
       existingRepoLabels: ['ai: not-reviewed'],
-      associatedPrs: [
-        { number: 42, state: 'open', head: { sha: 'sha-42' } },
-      ],
+      associatedPrs: [{ number: 42, state: 'open', head: { sha: 'sha-42' } }],
     });
 
     const payload: WebhookPayload = {

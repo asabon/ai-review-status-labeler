@@ -6,6 +6,9 @@
   "scripts": {
     "build": "ncc build src/index.ts -o dist --source-map --license licenses.txt",
     "typecheck": "tsc --noEmit",
+    "lint": "biome lint",
+    "format:check": "biome format",
+    "check": "biome check",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:smoke": "node scripts/smoke-test-dist.mjs"
@@ -24,6 +27,7 @@
     "@actions/github": "^6.0.0"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.10",
     "@types/node": "^26.6.11",
     "@vercel/ncc": "^0.45.0",
     "typescript": "^5.7.2",

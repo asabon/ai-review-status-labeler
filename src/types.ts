@@ -119,4 +119,3 @@ export interface ProviderAdapter {
   shouldAttemptFallback?(eventName: string, payload: WebhookPayload): ProviderFallbackCheck;
   evaluateFallback?(context: ProviderFallbackContext): Promise<EvaluationResult>;
 }
-

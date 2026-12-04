@@ -1,5 +1,5 @@
-import { getOctokit } from '@actions/github';
-import { LabelDefinition, LabelMap, ReviewStatus } from './types.js';
+import type { getOctokit } from '@actions/github';
+import type { LabelDefinition, LabelMap, ReviewStatus } from './types.js';
 
 export type OctokitClient = ReturnType<typeof getOctokit>;
 
@@ -136,16 +136,7 @@ async function applyTargetStatusLabel(params: {
   autoCreateLabels: boolean;
   currentLabels: Set<string>;
 }): Promise<string> {
-  const {
-    octokit,
-    owner,
-    repo,
-    issueNumber,
-    targetStatus,
-    labels,
-    autoCreateLabels,
-    currentLabels,
-  } = params;
+  const { octokit, owner, repo, issueNumber, targetStatus, labels, autoCreateLabels, currentLabels } = params;
 
   const definitions = buildLabelDefinitions(labels);
   const targetDef = definitions[targetStatus];
@@ -164,9 +155,7 @@ async function applyTargetStatusLabel(params: {
   }
 
   const managedNames = Array.from(new Set(Object.values(labels)));
-  const labelsToRemove = managedNames.filter(
-    (name) => name !== targetDef.name && currentLabels.has(name),
-  );
+  const labelsToRemove = managedNames.filter((name) => name !== targetDef.name && currentLabels.has(name));
 
   for (const labelName of labelsToRemove) {
     await removeLabelIfPresent(octokit, owner, repo, issueNumber, labelName);

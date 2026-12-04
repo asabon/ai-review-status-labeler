@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CodeRabbitProvider, extractEmbeddedCommitSha } from '../src/providers/coderabbit.js';
 import { getProvider } from '../src/providers/index.js';
-import { WebhookPayload } from '../src/types.js';
+import type { WebhookPayload } from '../src/types.js';
 
 const provider = new CodeRabbitProvider();
 
@@ -536,4 +536,3 @@ describe('CodeRabbitProvider issue_comment events', () => {
     expect(provider.evaluate('issue_comment', payload).kind).toBe('ignored');
   });
 });
-

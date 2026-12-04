@@ -30112,7 +30112,7 @@ async function getCurrentLabelNames(octokit, owner, repo, issueNumber) {
     return new Set(data.map((label) => label.name));
 }
 async function applyTargetStatusLabel(params) {
-    const { octokit, owner, repo, issueNumber, targetStatus, labels, autoCreateLabels, currentLabels, } = params;
+    const { octokit, owner, repo, issueNumber, targetStatus, labels, autoCreateLabels, currentLabels } = params;
     const definitions = buildLabelDefinitions(labels);
     const targetDef = definitions[targetStatus];
     if (autoCreateLabels) {
@@ -30387,8 +30387,7 @@ function evaluateIssueComment(payload) {
     const recentStatusMatch = body.match(RECENT_REVIEW_STATUS_REGEX);
     if (recentStatusMatch) {
         const recentStatusText = recentStatusMatch[1];
-        if (ACTIONABLE_POSTED_REGEX.test(recentStatusText) ||
-            OUTSIDE_DIFF_COMMENTS_REGEX.test(recentStatusText)) {
+        if (ACTIONABLE_POSTED_REGEX.test(recentStatusText) || OUTSIDE_DIFF_COMMENTS_REGEX.test(recentStatusText)) {
             return {
                 kind: 'matched',
                 status: 'changes-requested',
@@ -30396,8 +30395,7 @@ function evaluateIssueComment(payload) {
                 targetCommitSha,
             };
         }
-        if (NO_ACTIONABLE_REGEX.test(recentStatusText) ||
-            ZERO_ACTIONABLE_REGEX.test(recentStatusText)) {
+        if (NO_ACTIONABLE_REGEX.test(recentStatusText) || ZERO_ACTIONABLE_REGEX.test(recentStatusText)) {
             return {
                 kind: 'matched',
                 status: 'approved',
@@ -30425,9 +30423,7 @@ function evaluateIssueComment(payload) {
     // CodeRabbit may keep the initial skip-review banner in a summary comment even after
     // a manual review adds final_review_risk_coverage with kind="reviewed".
     const hasReviewedCoverage = REVIEWED_COVERAGE_MARKER_REGEX.test(body);
-    const bodyWithoutStaleSkipBanner = hasReviewedCoverage
-        ? body.replace(SKIP_REVIEW_BLOCK_REGEX, '')
-        : body;
+    const bodyWithoutStaleSkipBanner = hasReviewedCoverage ? body.replace(SKIP_REVIEW_BLOCK_REGEX, '') : body;
     const textStatus = evaluateSkipOrRateLimitText(bodyWithoutStaleSkipBanner);
     if (textStatus === 'skipped') {
         return {
@@ -30736,9 +30732,7 @@ async function runAction(params) {
     const targetCommitSha = evaluation.kind === 'matched' ? evaluation.targetCommitSha : fallbackCheck?.targetCommitSha;
     // Fallback paths cannot trust the event snapshot's head SHA (a commit may have
     // been pushed since the check_run/comment event fired), so always fetch live.
-    let currentHeadSha = evaluation.kind === 'ignored'
-        ? await fetchLiveHeadSha(octokit, owner, repo, pr.number)
-        : pr.headSha;
+    let currentHeadSha = evaluation.kind === 'ignored' ? await fetchLiveHeadSha(octokit, owner, repo, pr.number) : pr.headSha;
     if (targetCommitSha && !currentHeadSha) {
         currentHeadSha = await fetchLiveHeadSha(octokit, owner, repo, pr.number);
     }

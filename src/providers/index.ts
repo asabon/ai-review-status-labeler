@@ -1,4 +1,4 @@
-import { ProviderAdapter } from '../types.js';
+import type { ProviderAdapter } from '../types.js';
 import { CodeRabbitProvider } from './coderabbit.js';
 
 const PROVIDERS: Record<string, () => ProviderAdapter> = {
@@ -14,4 +14,3 @@ export function getProvider(name: string): ProviderAdapter {
   }
   return factory();
 }
-
