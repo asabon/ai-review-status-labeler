@@ -47,6 +47,9 @@ jobs:
             exit 1
           fi
 
+      - name: Smoke test built bundle
+        run: npm run test:smoke
+
   dependency-review:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
