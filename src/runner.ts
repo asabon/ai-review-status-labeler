@@ -54,7 +54,11 @@ async function resolvePullRequest(
         repo,
         commit_sha: headSha,
       });
-      const matchingPr = prs.find((pr) => pr.state === 'open') ?? prs[0];
+      const matchingPr =
+        prs.find(
+          (pr: { state?: string; number: number; head: { sha: string; repo?: { fork?: boolean } | null } }) =>
+            pr.state === 'open',
+        ) ?? prs[0];
       if (matchingPr) {
         return {
           number: matchingPr.number,
