@@ -123,7 +123,7 @@ async function getCurrentLabelNames(
     issue_number: issueNumber,
     per_page: 100,
   });
-  return new Set(data.map((label) => label.name));
+  return new Set(data.map((label: { name: string }) => label.name));
 }
 
 async function applyTargetStatusLabel(params: {
