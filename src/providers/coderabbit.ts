@@ -411,7 +411,7 @@ export class CodeRabbitProvider implements ProviderAdapter {
       submitted_at?: string | null;
     }> = [];
 
-    for (let page = 1; page <= 10; page += 1) {
+    for (let page = 1; ; page += 1) {
       const { data } = await context.octokit.rest.pulls.listReviews({
         owner: context.owner,
         repo: context.repo,
