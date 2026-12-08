@@ -900,4 +900,91 @@ describe('runAction', () => {
     });
     expect(unknownMock.getPrLabels()).toEqual(['ai: unknown']);
   });
+
+  it('rejects queued unrecognized pull_request_review when live PR head has moved past snapshot head', async () => {
+    const mock = createMockOctokit({
+      existingRepoLabels: ['ai: not-reviewed', 'ai: unknown'],
+      prLabels: ['ai: not-reviewed'],
+      prHeadSha: 'head-sha-2',
+    });
+
+    const payload: WebhookPayload = {
+      action: 'submitted',
+      repository: { owner: { login: 'asabon' }, name: 'agent-worktree' },
+      pull_request: {
+        number: 13,
+        head: { sha: 'head-sha-1' },
+      },
+      review: {
+        user: { login: 'coderabbitai[bot]' },
+        state: 'COMMENTED',
+        commit_id: 'head-sha-1',
+        body: 'Failed pre-merge checks',
+      },
+    };
+
+    const outcome = await runAction({
+      eventName: 'pull_request_review',
+      payload,
+      inputs: makeInputs(),
+      octokit: mock.octokit,
+    });
+
+    expect(outcome).toEqual({ status: 'ignored', label: '', prNumber: 13 });
+    expect(mock.rest.pulls.get).toHaveBeenCalledTimes(1);
+    expect(mock.getPrLabels()).toEqual(['ai: not-reviewed']);
+  });
+
+  it('preserves recognized verdict when direct unrecognized pull_request_review follows an actionable review on the same commit', async () => {
+    const mock = createMockOctokit({
+      existingRepoLabels: ['ai: changes-requested', 'ai: unknown'],
+      prLabels: ['ai: changes-requested'],
+      prHeadSha: 'head-sha-1',
+      reviews: [
+        {
+          user: { login: 'coderabbitai[bot]' },
+          state: 'CHANGES_REQUESTED',
+          commit_id: 'head-sha-1',
+          submitted_at: '2026-12-08T08:00:00Z',
+          body: 'Actionable comments posted: 1',
+        },
+        {
+          user: { login: 'coderabbitai[bot]' },
+          state: 'COMMENTED',
+          commit_id: 'head-sha-1',
+          submitted_at: '2026-12-08T08:05:00Z',
+          body: 'Failed pre-merge checks',
+        },
+      ],
+    });
+
+    const payload: WebhookPayload = {
+      action: 'submitted',
+      repository: { owner: { login: 'asabon' }, name: 'agent-worktree' },
+      pull_request: {
+        number: 13,
+        head: { sha: 'head-sha-1' },
+      },
+      review: {
+        user: { login: 'coderabbitai[bot]' },
+        state: 'COMMENTED',
+        commit_id: 'head-sha-1',
+        body: 'Failed pre-merge checks',
+      },
+    };
+
+    const outcome = await runAction({
+      eventName: 'pull_request_review',
+      payload,
+      inputs: makeInputs(),
+      octokit: mock.octokit,
+    });
+
+    expect(outcome).toEqual({
+      status: 'changes-requested',
+      label: 'ai: changes-requested',
+      prNumber: 13,
+    });
+    expect(mock.getPrLabels()).toEqual(['ai: changes-requested']);
+  });
 });
