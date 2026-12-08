@@ -30,6 +30,10 @@ inputs:
     description: 'Label to assign when review passes with no issues'
     required: false
     default: 'ai: approved'
+  label-unknown:
+    description: 'Label to assign when a pull_request_review on the current head commit does not match any recognized verdict'
+    required: false
+    default: 'ai: unknown'
   auto-create-labels:
     description: 'Automatically create missing labels in the repository'
     required: false
@@ -37,7 +41,7 @@ inputs:
 
 outputs:
   status:
-    description: 'Resolved action status (not-reviewed, skipped, changes-requested, approved, or ignored)'
+    description: 'Resolved action status (not-reviewed, skipped, changes-requested, approved, unknown, or ignored)'
   label:
     description: 'Label applied to the pull request, or empty when ignored'
   pr-number:

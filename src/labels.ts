@@ -20,6 +20,10 @@ const DEFAULT_LABEL_STYLES: Record<ReviewStatus, { color: string; description: s
     color: '0e8a16',
     description: 'AI code review completed with no actionable comments',
   },
+  unknown: {
+    color: 'd4c5f9',
+    description: 'AI code review responded with an unrecognized verdict',
+  },
 };
 
 export function getHttpStatus(error: unknown): number | undefined {
@@ -47,6 +51,10 @@ export function buildLabelDefinitions(labels: LabelMap): Record<ReviewStatus, La
     approved: {
       name: labels.approved,
       ...DEFAULT_LABEL_STYLES.approved,
+    },
+    unknown: {
+      name: labels.unknown,
+      ...DEFAULT_LABEL_STYLES.unknown,
     },
   };
 }

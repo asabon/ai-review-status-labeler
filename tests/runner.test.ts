@@ -22,6 +22,7 @@ function makeInputs(overrides?: Partial<ActionInputs>): ActionInputs {
       skipped: 'ai: skipped',
       'changes-requested': 'ai: changes-requested',
       approved: 'ai: approved',
+      unknown: 'ai: unknown',
     },
     autoCreateLabels: true,
     ...overrides,
@@ -728,5 +729,175 @@ describe('runAction', () => {
     expect(outcome).toEqual({ status: 'ignored', label: '', prNumber: 6 });
     expect(mock.rest.pulls.get).toHaveBeenCalledTimes(2);
     expect(mock.getPrLabels()).toEqual([]);
+  });
+
+  it('transitions ai: not-reviewed to ai: unknown when current head pull_request_review is unrecognized', async () => {
+    const mock = createMockOctokit({
+      existingRepoLabels: ['ai: not-reviewed'],
+      prLabels: ['ai: not-reviewed'],
+      prHeadSha: 'head-sha-1',
+    });
+
+    const payload: WebhookPayload = {
+      action: 'submitted',
+      repository: { owner: { login: 'asabon' }, name: 'agent-worktree' },
+      pull_request: {
+        number: 13,
+        head: { sha: 'head-sha-1' },
+      },
+      review: {
+        user: { login: 'coderabbitai[bot]' },
+        state: 'COMMENTED',
+        commit_id: 'head-sha-1',
+        body: 'Failed pre-merge checks:\n- Conventional Commits',
+      },
+    };
+
+    const outcome = await runAction({
+      eventName: 'pull_request_review',
+      payload,
+      inputs: makeInputs(),
+      octokit: mock.octokit,
+    });
+
+    expect(outcome).toEqual({
+      status: 'unknown',
+      label: 'ai: unknown',
+      prNumber: 13,
+    });
+    expect(mock.getPrLabels()).toEqual(['ai: unknown']);
+    expect(mock.rest.issues.createLabel).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'ai: unknown',
+      }),
+    );
+  });
+
+  it('supports custom label-unknown input and keeps outdated unrecognized reviews ignored', async () => {
+    const mock = createMockOctokit({
+      existingRepoLabels: ['ai: not-reviewed', 'ai/unknown-custom'],
+      prLabels: ['ai: not-reviewed'],
+      prHeadSha: 'head-sha-2',
+    });
+
+    const outdatedPayload: WebhookPayload = {
+      action: 'submitted',
+      repository: { owner: { login: 'asabon' }, name: 'agent-worktree' },
+      pull_request: {
+        number: 13,
+        head: { sha: 'head-sha-2' },
+      },
+      review: {
+        user: { login: 'coderabbitai[bot]' },
+        state: 'COMMENTED',
+        commit_id: 'head-sha-1',
+        body: 'Failed pre-merge checks',
+      },
+    };
+
+    const outdatedOutcome = await runAction({
+      eventName: 'pull_request_review',
+      payload: outdatedPayload,
+      inputs: makeInputs({
+        labels: {
+          'not-reviewed': 'ai: not-reviewed',
+          skipped: 'ai: skipped',
+          'changes-requested': 'ai: changes-requested',
+          approved: 'ai: approved',
+          unknown: 'ai/unknown-custom',
+        },
+      }),
+      octokit: mock.octokit,
+    });
+
+    expect(outdatedOutcome).toEqual({ status: 'ignored', label: '', prNumber: 13 });
+    expect(mock.getPrLabels()).toEqual(['ai: not-reviewed']);
+
+    const currentOutcome = await runAction({
+      eventName: 'pull_request_review',
+      payload: {
+        ...outdatedPayload,
+        review: {
+          ...outdatedPayload.review,
+          commit_id: 'head-sha-2',
+        },
+      },
+      inputs: makeInputs({
+        labels: {
+          'not-reviewed': 'ai: not-reviewed',
+          skipped: 'ai: skipped',
+          'changes-requested': 'ai: changes-requested',
+          approved: 'ai: approved',
+          unknown: 'ai/unknown-custom',
+        },
+      }),
+      octokit: mock.octokit,
+    });
+
+    expect(currentOutcome).toEqual({
+      status: 'unknown',
+      label: 'ai/unknown-custom',
+      prNumber: 13,
+    });
+    expect(mock.getPrLabels()).toEqual(['ai/unknown-custom']);
+  });
+
+  it('keeps ai: not-reviewed on check_run success when no review exists for current head commit, and transitions to ai: unknown when unrecognized review exists', async () => {
+    const pendingMock = createMockOctokit({
+      existingRepoLabels: ['ai: not-reviewed'],
+      prLabels: ['ai: not-reviewed'],
+      prHeadSha: 'head-sha-1',
+      reviews: [],
+    });
+
+    const checkRunPayload: WebhookPayload = {
+      action: 'completed',
+      repository: { owner: { login: 'asabon' }, name: 'agent-worktree' },
+      check_run: {
+        conclusion: 'success',
+        head_sha: 'head-sha-1',
+        app: { slug: 'coderabbitai' },
+        pull_requests: [{ number: 13, head: { sha: 'head-sha-1' } }],
+      },
+    };
+
+    const pendingOutcome = await runAction({
+      eventName: 'check_run',
+      payload: checkRunPayload,
+      inputs: makeInputs(),
+      octokit: pendingMock.octokit,
+    });
+
+    expect(pendingOutcome).toEqual({ status: 'ignored', label: '', prNumber: 13 });
+    expect(pendingMock.getPrLabels()).toEqual(['ai: not-reviewed']);
+
+    const unknownMock = createMockOctokit({
+      existingRepoLabels: ['ai: not-reviewed'],
+      prLabels: ['ai: not-reviewed'],
+      prHeadSha: 'head-sha-1',
+      reviews: [
+        {
+          user: { login: 'coderabbitai[bot]' },
+          state: 'COMMENTED',
+          commit_id: 'head-sha-1',
+          submitted_at: '2026-12-08T08:00:00Z',
+          body: 'Failed pre-merge checks',
+        },
+      ],
+    });
+
+    const unknownOutcome = await runAction({
+      eventName: 'check_run',
+      payload: checkRunPayload,
+      inputs: makeInputs(),
+      octokit: unknownMock.octokit,
+    });
+
+    expect(unknownOutcome).toEqual({
+      status: 'unknown',
+      label: 'ai: unknown',
+      prNumber: 13,
+    });
+    expect(unknownMock.getPrLabels()).toEqual(['ai: unknown']);
   });
 });

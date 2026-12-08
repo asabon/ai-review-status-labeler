@@ -32332,6 +32332,7 @@ function readInputs() {
             skipped: core.getInput('label-skipped') || 'ai: skipped',
             'changes-requested': core.getInput('label-actionable') || 'ai: changes-requested',
             approved: core.getInput('label-approved') || 'ai: approved',
+            unknown: core.getInput('label-unknown') || 'ai: unknown',
         },
         autoCreateLabels: core.getBooleanInput('auto-create-labels'),
     };
@@ -32384,6 +32385,10 @@ const DEFAULT_LABEL_STYLES = {
         color: '0e8a16',
         description: 'AI code review completed with no actionable comments',
     },
+    unknown: {
+        color: 'd4c5f9',
+        description: 'AI code review responded with an unrecognized verdict',
+    },
 };
 function getHttpStatus(error) {
     if (typeof error !== 'object' || error === null) {
@@ -32409,6 +32414,10 @@ function buildLabelDefinitions(labels) {
         approved: {
             name: labels.approved,
             ...DEFAULT_LABEL_STYLES.approved,
+        },
+        unknown: {
+            name: labels.unknown,
+            ...DEFAULT_LABEL_STYLES.unknown,
         },
     };
 }
@@ -32698,8 +32707,10 @@ function evaluateReviewObject(review) {
         };
     }
     return {
-        kind: 'ignored',
+        kind: 'matched',
+        status: 'unknown',
         reason: 'CodeRabbit pull_request_review did not contain a recognized review verdict',
+        targetCommitSha,
     };
 }
 function evaluatePullRequestReview(payload) {
@@ -32897,15 +32908,22 @@ class CodeRabbitProvider {
             }
             return b.index - a.index;
         });
+        let fallbackUnknown;
         for (const { review } of matchingReviews) {
             const result = evaluateReviewObject(review);
             if (result.kind === 'matched') {
-                return result;
+                if (result.status !== 'unknown') {
+                    return result;
+                }
+                fallbackUnknown ??= result;
             }
+        }
+        if (fallbackUnknown) {
+            return fallbackUnknown;
         }
         return {
             kind: 'ignored',
-            reason: 'No CodeRabbit pull_request_review with a recognized verdict found for current head commit',
+            reason: 'No CodeRabbit pull_request_review found for current head commit',
         };
     }
 }
