@@ -29,6 +29,7 @@ A GitHub Action that inspects AI code review results (e.g., CodeRabbit) and sync
 | **Skipped / Throttled** | `ai: skipped` | `#fbca04` | `check_run` concludes with non-`success` / non-`skipped` (e.g., `failure`, `timed_out`, `cancelled`), or review/comment indicates rate limiting (`Review rate limited.`). |
 | **Actionable Findings** | `ai: changes-requested` | `#d93f0b` | `pull_request_review` has state `changes_requested` or reports actionable findings (`Actionable comments posted: N` (`N > 0`), `Outside diff range comments (N)` (`N > 0`), or `## Actionable comments`), or review summary reports actionable comments. |
 | **Approved / Clean** | `ai: approved` | `#0e8a16` | Review summary or `pull_request_review` reports `No actionable comments were generated` / `Actionable comments posted: 0` (or only non-actionable `Nitpick` / `Duplicate` comments), or `pull_request_review` has state `approved`. |
+| **Unknown Verdict** | `ai: unknown` | `#d4c5f9` | A `pull_request_review` from CodeRabbit exists for the current head commit, but its body/state does not match any recognized verdict (`approved`, `changes-requested`, `skipped`, or `not-reviewed`). |
 
 ---
 
@@ -88,6 +89,7 @@ If you prefer custom label names, provide them via `with:`:
           label-actionable: 'ai/changes-requested'
           label-skipped: 'ai/skipped'
           label-not-reviewed: 'ai/not-reviewed'
+          label-unknown: 'ai/unknown'
 ```
 
 > [!NOTE]
@@ -115,13 +117,14 @@ If you prefer custom label names, provide them via `with:`:
 | `label-skipped` | No | `'ai: skipped'` | Label to assign when review is skipped or throttled. |
 | `label-actionable` | No | `'ai: changes-requested'` | Label to assign when actionable comments are found. |
 | `label-approved` | No | `'ai: approved'` | Label to assign when review passes with no actionable issues. |
+| `label-unknown` | No | `'ai: unknown'` | Label to assign when a `pull_request_review` on the current head commit does not match any recognized verdict. |
 | `auto-create-labels` | No | `'true'` | Automatically create missing labels in the repository (`'true'` / `'false'`). Existing labels keep their current colors and descriptions. |
 
 ### Outputs
 
 | Output | Description |
 | :--- | :--- |
-| `status` | Resolved status (`not-reviewed`, `skipped`, `changes-requested`, `approved`, or `ignored`). |
+| `status` | Resolved status (`not-reviewed`, `skipped`, `changes-requested`, `approved`, `unknown`, or `ignored`). |
 | `label` | Label applied to the pull request, or empty string when `ignored`. |
 | `pr-number` | Target pull request number, or empty string if not resolved. |
 

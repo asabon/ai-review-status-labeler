@@ -204,8 +204,10 @@ function evaluateReviewObject(review: {
   }
 
   return {
-    kind: 'ignored',
+    kind: 'matched',
+    status: 'unknown',
     reason: 'CodeRabbit pull_request_review did not contain a recognized review verdict',
+    targetCommitSha,
   };
 }
 
@@ -409,7 +411,7 @@ export class CodeRabbitProvider implements ProviderAdapter {
       submitted_at?: string | null;
     }> = [];
 
-    for (let page = 1; page <= 10; page += 1) {
+    for (let page = 1; ; page += 1) {
       const { data } = await context.octokit.rest.pulls.listReviews({
         owner: context.owner,
         repo: context.repo,
@@ -440,16 +442,24 @@ export class CodeRabbitProvider implements ProviderAdapter {
         return b.index - a.index;
       });
 
+    let fallbackUnknown: EvaluationResult | undefined;
     for (const { review } of matchingReviews) {
       const result = evaluateReviewObject(review);
       if (result.kind === 'matched') {
-        return result;
+        if (result.status !== 'unknown') {
+          return result;
+        }
+        fallbackUnknown ??= result;
       }
+    }
+
+    if (fallbackUnknown) {
+      return fallbackUnknown;
     }
 
     return {
       kind: 'ignored',
-      reason: 'No CodeRabbit pull_request_review with a recognized verdict found for current head commit',
+      reason: 'No CodeRabbit pull_request_review found for current head commit',
     };
   }
 }

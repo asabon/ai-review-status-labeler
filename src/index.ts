@@ -12,6 +12,7 @@ function readInputs(): ActionInputs {
       skipped: core.getInput('label-skipped') || 'ai: skipped',
       'changes-requested': core.getInput('label-actionable') || 'ai: changes-requested',
       approved: core.getInput('label-approved') || 'ai: approved',
+      unknown: core.getInput('label-unknown') || 'ai: unknown',
     },
     autoCreateLabels: core.getBooleanInput('auto-create-labels'),
   };

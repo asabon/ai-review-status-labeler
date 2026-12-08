@@ -159,12 +159,12 @@ export async function runAction(params: {
     return { status: 'ignored', label: '' };
   }
 
+  const requiresLiveVerification = evaluation.kind === 'ignored' || evaluation.status === 'unknown';
   const targetCommitSha = evaluation.kind === 'matched' ? evaluation.targetCommitSha : fallbackCheck?.targetCommitSha;
 
-  // Fallback paths cannot trust the event snapshot's head SHA (a commit may have
-  // been pushed since the check_run/comment event fired), so always fetch live.
-  let currentHeadSha =
-    evaluation.kind === 'ignored' ? await fetchLiveHeadSha(octokit, owner, repo, pr.number) : pr.headSha;
+  // Fallback and unknown-verdict paths cannot trust the event snapshot's head SHA
+  // (a commit may have been pushed since the event fired), so always fetch live.
+  let currentHeadSha = requiresLiveVerification ? await fetchLiveHeadSha(octokit, owner, repo, pr.number) : pr.headSha;
   if (targetCommitSha && !currentHeadSha) {
     currentHeadSha = await fetchLiveHeadSha(octokit, owner, repo, pr.number);
   }
@@ -176,8 +176,8 @@ export async function runAction(params: {
     return { status: 'ignored', label: '', prNumber: pr.number };
   }
 
-  if (evaluation.kind === 'ignored') {
-    evaluation = await provider.evaluateFallback!({
+  if (requiresLiveVerification && provider.evaluateFallback) {
+    const fallbackEvaluation = await provider.evaluateFallback({
       eventName,
       payload,
       octokit,
@@ -187,20 +187,27 @@ export async function runAction(params: {
       headSha: currentHeadSha ?? '',
     });
 
-    if (evaluation.kind === 'ignored') {
-      core.info(evaluation.reason);
+    if (fallbackEvaluation.kind === 'matched') {
+      evaluation = fallbackEvaluation;
+
+      if (evaluation.targetCommitSha) {
+        const liveHeadSha = await fetchLiveHeadSha(octokit, owner, repo, pr.number);
+        if (!commitShasMatch(evaluation.targetCommitSha, liveHeadSha)) {
+          core.info(
+            `Ignoring outdated fallback review for commit ${evaluation.targetCommitSha} (PR #${pr.number} head is ${liveHeadSha})`,
+          );
+          return { status: 'ignored', label: '', prNumber: pr.number };
+        }
+      }
+    } else if (evaluation.kind === 'ignored') {
+      core.info(fallbackEvaluation.reason);
       return { status: 'ignored', label: '', prNumber: pr.number };
     }
+  }
 
-    if (evaluation.targetCommitSha) {
-      const liveHeadSha = await fetchLiveHeadSha(octokit, owner, repo, pr.number);
-      if (!commitShasMatch(evaluation.targetCommitSha, liveHeadSha)) {
-        core.info(
-          `Ignoring outdated fallback review for commit ${evaluation.targetCommitSha} (PR #${pr.number} head is ${liveHeadSha})`,
-        );
-        return { status: 'ignored', label: '', prNumber: pr.number };
-      }
-    }
+  if (evaluation.kind === 'ignored') {
+    core.info(evaluation.reason);
+    return { status: 'ignored', label: '', prNumber: pr.number };
   }
 
   const appliedLabel = await syncStatusLabels({

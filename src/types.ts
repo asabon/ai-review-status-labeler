@@ -2,7 +2,7 @@ import type { getOctokit } from '@actions/github';
 
 export type OctokitClient = ReturnType<typeof getOctokit>;
 
-export type ReviewStatus = 'not-reviewed' | 'skipped' | 'changes-requested' | 'approved';
+export type ReviewStatus = 'not-reviewed' | 'skipped' | 'changes-requested' | 'approved' | 'unknown';
 
 export type ActionStatus = ReviewStatus | 'ignored';
 

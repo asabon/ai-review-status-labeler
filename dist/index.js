@@ -32332,6 +32332,7 @@ function readInputs() {
             skipped: core.getInput('label-skipped') || 'ai: skipped',
             'changes-requested': core.getInput('label-actionable') || 'ai: changes-requested',
             approved: core.getInput('label-approved') || 'ai: approved',
+            unknown: core.getInput('label-unknown') || 'ai: unknown',
         },
         autoCreateLabels: core.getBooleanInput('auto-create-labels'),
     };
@@ -32384,6 +32385,10 @@ const DEFAULT_LABEL_STYLES = {
         color: '0e8a16',
         description: 'AI code review completed with no actionable comments',
     },
+    unknown: {
+        color: 'd4c5f9',
+        description: 'AI code review responded with an unrecognized verdict',
+    },
 };
 function getHttpStatus(error) {
     if (typeof error !== 'object' || error === null) {
@@ -32409,6 +32414,10 @@ function buildLabelDefinitions(labels) {
         approved: {
             name: labels.approved,
             ...DEFAULT_LABEL_STYLES.approved,
+        },
+        unknown: {
+            name: labels.unknown,
+            ...DEFAULT_LABEL_STYLES.unknown,
         },
     };
 }
@@ -32698,8 +32707,10 @@ function evaluateReviewObject(review) {
         };
     }
     return {
-        kind: 'ignored',
+        kind: 'matched',
+        status: 'unknown',
         reason: 'CodeRabbit pull_request_review did not contain a recognized review verdict',
+        targetCommitSha,
     };
 }
 function evaluatePullRequestReview(payload) {
@@ -32871,7 +32882,7 @@ class CodeRabbitProvider {
     }
     async evaluateFallback(context) {
         const reviews = [];
-        for (let page = 1; page <= 10; page += 1) {
+        for (let page = 1;; page += 1) {
             const { data } = await context.octokit.rest.pulls.listReviews({
                 owner: context.owner,
                 repo: context.repo,
@@ -32897,15 +32908,22 @@ class CodeRabbitProvider {
             }
             return b.index - a.index;
         });
+        let fallbackUnknown;
         for (const { review } of matchingReviews) {
             const result = evaluateReviewObject(review);
             if (result.kind === 'matched') {
-                return result;
+                if (result.status !== 'unknown') {
+                    return result;
+                }
+                fallbackUnknown ??= result;
             }
+        }
+        if (fallbackUnknown) {
+            return fallbackUnknown;
         }
         return {
             kind: 'ignored',
-            reason: 'No CodeRabbit pull_request_review with a recognized verdict found for current head commit',
+            reason: 'No CodeRabbit pull_request_review found for current head commit',
         };
     }
 }
@@ -33088,10 +33106,11 @@ async function runAction(params) {
         core.info(`No pull request associated with ${eventName} event; skipping`);
         return { status: 'ignored', label: '' };
     }
+    const requiresLiveVerification = evaluation.kind === 'ignored' || evaluation.status === 'unknown';
     const targetCommitSha = evaluation.kind === 'matched' ? evaluation.targetCommitSha : fallbackCheck?.targetCommitSha;
-    // Fallback paths cannot trust the event snapshot's head SHA (a commit may have
-    // been pushed since the check_run/comment event fired), so always fetch live.
-    let currentHeadSha = evaluation.kind === 'ignored' ? await fetchLiveHeadSha(octokit, owner, repo, pr.number) : pr.headSha;
+    // Fallback and unknown-verdict paths cannot trust the event snapshot's head SHA
+    // (a commit may have been pushed since the event fired), so always fetch live.
+    let currentHeadSha = requiresLiveVerification ? await fetchLiveHeadSha(octokit, owner, repo, pr.number) : pr.headSha;
     if (targetCommitSha && !currentHeadSha) {
         currentHeadSha = await fetchLiveHeadSha(octokit, owner, repo, pr.number);
     }
@@ -33099,8 +33118,8 @@ async function runAction(params) {
         core.info(`Ignoring outdated ${eventName} result for commit ${targetCommitSha} (PR #${pr.number} head is ${currentHeadSha})`);
         return { status: 'ignored', label: '', prNumber: pr.number };
     }
-    if (evaluation.kind === 'ignored') {
-        evaluation = await provider.evaluateFallback({
+    if (requiresLiveVerification && provider.evaluateFallback) {
+        const fallbackEvaluation = await provider.evaluateFallback({
             eventName,
             payload,
             octokit,
@@ -33109,17 +33128,24 @@ async function runAction(params) {
             prNumber: pr.number,
             headSha: currentHeadSha ?? '',
         });
-        if (evaluation.kind === 'ignored') {
-            core.info(evaluation.reason);
-            return { status: 'ignored', label: '', prNumber: pr.number };
-        }
-        if (evaluation.targetCommitSha) {
-            const liveHeadSha = await fetchLiveHeadSha(octokit, owner, repo, pr.number);
-            if (!(0, utils_js_1.commitShasMatch)(evaluation.targetCommitSha, liveHeadSha)) {
-                core.info(`Ignoring outdated fallback review for commit ${evaluation.targetCommitSha} (PR #${pr.number} head is ${liveHeadSha})`);
-                return { status: 'ignored', label: '', prNumber: pr.number };
+        if (fallbackEvaluation.kind === 'matched') {
+            evaluation = fallbackEvaluation;
+            if (evaluation.targetCommitSha) {
+                const liveHeadSha = await fetchLiveHeadSha(octokit, owner, repo, pr.number);
+                if (!(0, utils_js_1.commitShasMatch)(evaluation.targetCommitSha, liveHeadSha)) {
+                    core.info(`Ignoring outdated fallback review for commit ${evaluation.targetCommitSha} (PR #${pr.number} head is ${liveHeadSha})`);
+                    return { status: 'ignored', label: '', prNumber: pr.number };
+                }
             }
         }
+        else if (evaluation.kind === 'ignored') {
+            core.info(fallbackEvaluation.reason);
+            return { status: 'ignored', label: '', prNumber: pr.number };
+        }
+    }
+    if (evaluation.kind === 'ignored') {
+        core.info(evaluation.reason);
+        return { status: 'ignored', label: '', prNumber: pr.number };
     }
     const appliedLabel = await (0, labels_js_1.syncStatusLabels)({
         octokit,
