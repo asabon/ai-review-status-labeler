@@ -32559,6 +32559,7 @@ const FINAL_RISK_SOURCE_COMMIT_REGEX = /<!--\s*final_review_risk_coverage:\s*\{[
 const ACTIONABLE_POSTED_REGEX = /\bActionable comments posted:\s*[1-9]\d*/i;
 const OUTSIDE_DIFF_COMMENTS_REGEX = /\bOutside diff range comments\s*\(\s*[1-9]\d*\s*\)/i;
 const FAILED_PRE_MERGE_CHECKS_REGEX = /\bFailed pre-merge checks\s*\(\s*[1-9]\d*\s*\)/i;
+const ZERO_FAILED_PRE_MERGE_CHECKS_REGEX = /\bFailed pre-merge checks\s*\(\s*0\s*\)/i;
 const ACTIONABLE_INLINE_REGEX = /<!--\s*actionable-inline:[^>]+-->/i;
 const ACTIONABLE_HEADING_REGEX = /^##\s+Actionable comments\s*$/im;
 const ZERO_ACTIONABLE_REGEX = /\bActionable comments posted:\s*0\b/i;
@@ -32667,12 +32668,21 @@ function evaluateCheckRun(payload) {
         targetCommitSha: checkRun.head_sha,
     };
 }
-function hasActionableReviewFindings(body) {
+function hasNonPreMergeActionableFindings(body) {
     return (ACTIONABLE_POSTED_REGEX.test(body) ||
         OUTSIDE_DIFF_COMMENTS_REGEX.test(body) ||
-        FAILED_PRE_MERGE_CHECKS_REGEX.test(body) ||
         ACTIONABLE_INLINE_REGEX.test(body) ||
         ACTIONABLE_HEADING_REGEX.test(body));
+}
+function hasActionableReviewFindings(body) {
+    return hasNonPreMergeActionableFindings(body) || FAILED_PRE_MERGE_CHECKS_REGEX.test(body);
+}
+function isFailedPreMergeChecksOnlyReview(review) {
+    const state = review.state?.toLowerCase() ?? '';
+    const body = review.body ?? '';
+    return (state !== 'changes_requested' &&
+        FAILED_PRE_MERGE_CHECKS_REGEX.test(body) &&
+        !hasNonPreMergeActionableFindings(body));
 }
 function evaluateReviewObject(review) {
     const state = review.state?.toLowerCase() ?? '';
@@ -32911,11 +32921,20 @@ class CodeRabbitProvider {
             return b.index - a.index;
         });
         let fallbackUnknown;
+        let seenZeroFailedPreMergeChecks = false;
         for (const { review } of matchingReviews) {
             const result = evaluateReviewObject(review);
             if (result.kind === 'matched') {
                 if (result.status !== 'unknown') {
+                    if (seenZeroFailedPreMergeChecks &&
+                        result.status === 'changes-requested' &&
+                        isFailedPreMergeChecksOnlyReview(review)) {
+                        continue;
+                    }
                     return result;
+                }
+                if (ZERO_FAILED_PRE_MERGE_CHECKS_REGEX.test(review.body ?? '')) {
+                    seenZeroFailedPreMergeChecks = true;
                 }
                 fallbackUnknown ??= result;
             }

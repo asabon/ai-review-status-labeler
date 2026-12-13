@@ -641,6 +641,94 @@ describe('CodeRabbitProvider unrecognized pull_request_review payloads', () => {
     });
   });
 
+  it('returns unknown in evaluateFallback when newer Failed pre-merge checks (0) supersedes older failed-check-only review', async () => {
+    const octokit = {
+      rest: {
+        pulls: {
+          listReviews: async () => ({
+            data: [
+              {
+                user: { login: 'coderabbitai[bot]' },
+                state: 'COMMENTED',
+                commit_id: 'head-sha-1',
+                submitted_at: '2026-12-08T08:00:00Z',
+                body: '**Failed pre-merge checks (2)**\n\n- `Linked Issues check`',
+              },
+              {
+                user: { login: 'coderabbitai[bot]' },
+                state: 'COMMENTED',
+                commit_id: 'head-sha-1',
+                submitted_at: '2026-12-08T08:05:00Z',
+                body: '**Failed pre-merge checks (0)**',
+              },
+            ],
+          }),
+        },
+      },
+    } as never;
+
+    const result = await provider.evaluateFallback({
+      eventName: 'pull_request_review',
+      payload: {},
+      octokit,
+      owner: 'asabon',
+      repo: 'ai-review-status-labeler',
+      prNumber: 44,
+      headSha: 'head-sha-1',
+    });
+
+    expect(result).toEqual({
+      kind: 'matched',
+      status: 'unknown',
+      reason: 'CodeRabbit pull_request_review did not contain a recognized review verdict',
+      targetCommitSha: 'head-sha-1',
+    });
+  });
+
+  it('still falls back to older actionable review after newer Failed pre-merge checks (0)', async () => {
+    const octokit = {
+      rest: {
+        pulls: {
+          listReviews: async () => ({
+            data: [
+              {
+                user: { login: 'coderabbitai[bot]' },
+                state: 'COMMENTED',
+                commit_id: 'head-sha-1',
+                submitted_at: '2026-12-08T08:00:00Z',
+                body: '**Actionable comments posted: 1**',
+              },
+              {
+                user: { login: 'coderabbitai[bot]' },
+                state: 'COMMENTED',
+                commit_id: 'head-sha-1',
+                submitted_at: '2026-12-08T08:05:00Z',
+                body: '**Failed pre-merge checks (0)**',
+              },
+            ],
+          }),
+        },
+      },
+    } as never;
+
+    const result = await provider.evaluateFallback({
+      eventName: 'pull_request_review',
+      payload: {},
+      octokit,
+      owner: 'asabon',
+      repo: 'ai-review-status-labeler',
+      prNumber: 44,
+      headSha: 'head-sha-1',
+    });
+
+    expect(result).toEqual({
+      kind: 'matched',
+      status: 'changes-requested',
+      reason: 'CodeRabbit pull_request_review reported actionable findings',
+      targetCommitSha: 'head-sha-1',
+    });
+  });
+
   it('prefers recognized verdict over unknown in evaluateFallback when both exist for head commit', async () => {
     const octokit = {
       rest: {
