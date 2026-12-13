@@ -32680,9 +32680,7 @@ function hasActionableReviewFindings(body) {
 function isFailedPreMergeChecksOnlyReview(review) {
     const state = review.state?.toLowerCase() ?? '';
     const body = review.body ?? '';
-    return (state !== 'changes_requested' &&
-        FAILED_PRE_MERGE_CHECKS_REGEX.test(body) &&
-        !hasNonPreMergeActionableFindings(body));
+    return (state !== 'changes_requested' && FAILED_PRE_MERGE_CHECKS_REGEX.test(body) && !hasNonPreMergeActionableFindings(body));
 }
 function evaluateReviewObject(review) {
     const state = review.state?.toLowerCase() ?? '';
