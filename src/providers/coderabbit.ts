@@ -26,6 +26,7 @@ const FINAL_RISK_SOURCE_COMMIT_REGEX =
 
 const ACTIONABLE_POSTED_REGEX = /\bActionable comments posted:\s*[1-9]\d*/i;
 const OUTSIDE_DIFF_COMMENTS_REGEX = /\bOutside diff range comments\s*\(\s*[1-9]\d*\s*\)/i;
+const FAILED_PRE_MERGE_CHECKS_REGEX = /\bFailed pre-merge checks\s*\(\s*[1-9]\d*\s*\)/i;
 const ACTIONABLE_INLINE_REGEX = /<!--\s*actionable-inline:[^>]+-->/i;
 const ACTIONABLE_HEADING_REGEX = /^##\s+Actionable comments\s*$/im;
 const ZERO_ACTIONABLE_REGEX = /\bActionable comments posted:\s*0\b/i;
@@ -153,6 +154,7 @@ function hasActionableReviewFindings(body: string): boolean {
   return (
     ACTIONABLE_POSTED_REGEX.test(body) ||
     OUTSIDE_DIFF_COMMENTS_REGEX.test(body) ||
+    FAILED_PRE_MERGE_CHECKS_REGEX.test(body) ||
     ACTIONABLE_INLINE_REGEX.test(body) ||
     ACTIONABLE_HEADING_REGEX.test(body)
   );
