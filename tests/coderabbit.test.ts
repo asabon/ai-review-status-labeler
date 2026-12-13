@@ -286,6 +286,53 @@ describe('CodeRabbitProvider pull_request_review events', () => {
     }
   });
 
+  it('marks COMMENTED review with only Failed pre-merge checks (n > 0) as changes-requested', () => {
+    const payload: WebhookPayload = {
+      action: 'submitted',
+      review: {
+        state: 'COMMENTED',
+        commit_id: '168b82854a56591a197c948d2c321cf9f4a8b85e',
+        user: { login: 'coderabbitai[bot]' },
+        body: [
+          '<!-- coderabbit-ai-generated:v1 -->',
+          '',
+          '---',
+          '',
+          '**Failed pre-merge checks (2)**',
+          '',
+          '- `Linked Issues check`',
+          '- `Out of Scope Changes check`',
+        ].join('\n'),
+      },
+    };
+
+    expect(provider.evaluate('pull_request_review', payload)).toEqual({
+      kind: 'matched',
+      status: 'changes-requested',
+      reason: 'CodeRabbit pull_request_review reported actionable findings',
+      targetCommitSha: '168b82854a56591a197c948d2c321cf9f4a8b85e',
+    });
+  });
+
+  it('does NOT mark COMMENTED review with Failed pre-merge checks (0) as changes-requested', () => {
+    const payload: WebhookPayload = {
+      action: 'submitted',
+      review: {
+        state: 'COMMENTED',
+        commit_id: '168b82854a56591a197c948d2c321cf9f4a8b85e',
+        user: { login: 'coderabbitai[bot]' },
+        body: ['<!-- coderabbit-ai-generated:v1 -->', '', '**Failed pre-merge checks (0)**'].join('\n'),
+      },
+    };
+
+    expect(provider.evaluate('pull_request_review', payload)).toEqual({
+      kind: 'matched',
+      status: 'unknown',
+      reason: 'CodeRabbit pull_request_review did not contain a recognized review verdict',
+      targetCommitSha: '168b82854a56591a197c948d2c321cf9f4a8b85e',
+    });
+  });
+
   it('ignores reviews from human authors', () => {
     const payload: WebhookPayload = {
       action: 'submitted',
@@ -590,6 +637,94 @@ describe('CodeRabbitProvider unrecognized pull_request_review payloads', () => {
       kind: 'matched',
       status: 'unknown',
       reason: 'CodeRabbit pull_request_review did not contain a recognized review verdict',
+      targetCommitSha: 'head-sha-1',
+    });
+  });
+
+  it('returns unknown in evaluateFallback when newer Failed pre-merge checks (0) supersedes older failed-check-only review', async () => {
+    const octokit = {
+      rest: {
+        pulls: {
+          listReviews: async () => ({
+            data: [
+              {
+                user: { login: 'coderabbitai[bot]' },
+                state: 'COMMENTED',
+                commit_id: 'head-sha-1',
+                submitted_at: '2026-12-08T08:00:00Z',
+                body: '**Failed pre-merge checks (2)**\n\n- `Linked Issues check`',
+              },
+              {
+                user: { login: 'coderabbitai[bot]' },
+                state: 'COMMENTED',
+                commit_id: 'head-sha-1',
+                submitted_at: '2026-12-08T08:05:00Z',
+                body: '**Failed pre-merge checks (0)**',
+              },
+            ],
+          }),
+        },
+      },
+    } as never;
+
+    const result = await provider.evaluateFallback({
+      eventName: 'pull_request_review',
+      payload: {},
+      octokit,
+      owner: 'asabon',
+      repo: 'ai-review-status-labeler',
+      prNumber: 44,
+      headSha: 'head-sha-1',
+    });
+
+    expect(result).toEqual({
+      kind: 'matched',
+      status: 'unknown',
+      reason: 'CodeRabbit pull_request_review did not contain a recognized review verdict',
+      targetCommitSha: 'head-sha-1',
+    });
+  });
+
+  it('still falls back to older actionable review after newer Failed pre-merge checks (0)', async () => {
+    const octokit = {
+      rest: {
+        pulls: {
+          listReviews: async () => ({
+            data: [
+              {
+                user: { login: 'coderabbitai[bot]' },
+                state: 'COMMENTED',
+                commit_id: 'head-sha-1',
+                submitted_at: '2026-12-08T08:00:00Z',
+                body: '**Actionable comments posted: 1**',
+              },
+              {
+                user: { login: 'coderabbitai[bot]' },
+                state: 'COMMENTED',
+                commit_id: 'head-sha-1',
+                submitted_at: '2026-12-08T08:05:00Z',
+                body: '**Failed pre-merge checks (0)**',
+              },
+            ],
+          }),
+        },
+      },
+    } as never;
+
+    const result = await provider.evaluateFallback({
+      eventName: 'pull_request_review',
+      payload: {},
+      octokit,
+      owner: 'asabon',
+      repo: 'ai-review-status-labeler',
+      prNumber: 44,
+      headSha: 'head-sha-1',
+    });
+
+    expect(result).toEqual({
+      kind: 'matched',
+      status: 'changes-requested',
+      reason: 'CodeRabbit pull_request_review reported actionable findings',
       targetCommitSha: 'head-sha-1',
     });
   });
