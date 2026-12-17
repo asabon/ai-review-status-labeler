@@ -3,7 +3,9 @@
 [![CI](https://github.com/asabon/ai-review-status-labeler/actions/workflows/ci.yml/badge.svg)](https://github.com/asabon/ai-review-status-labeler/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Node.js 24](https://img.shields.io/badge/node-24-339933.svg?logo=node.js&logoColor=white)](action.yml)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6.svg?logo=typescript&logoColor=white)](tsconfig.json)
+[![TypeScript](https://img.shields.io/badge/TypeScript-6-3178C6.svg?logo=typescript&logoColor=white)](tsconfig.json)
+
+English | [日本語](README.ja.md)
 
 A GitHub Action that inspects AI code review results (e.g., CodeRabbit) and synchronizes mutually exclusive status labels on pull requests so you can see at a glance which PRs were skipped due to rate limits, require changes, or passed AI review.
 
@@ -25,9 +27,9 @@ A GitHub Action that inspects AI code review results (e.g., CodeRabbit) and sync
 
 | State | Default Label | Default Color | When Applied (`coderabbit`) |
 | :--- | :--- | :--- | :--- |
-| **Not Reviewed** | `ai: not-reviewed` | `#cfd3d7` | `pull_request` / `pull_request_target` (`synchronize`) when the PR already has an AI status label (`ai: approved`, `ai: changes-requested`, `ai: skipped`, or `ai: not-reviewed`), or when automatic review is disabled/skipped (e.g., `check_run` `skipped`, `< 10 stars` skip banner, or automatic reviews paused). Unlabeled PRs without a CodeRabbit skip event remain unlabeled on `synchronize`. |
+| **Not Reviewed** | `ai: not-reviewed` | `#cfd3d7` | `pull_request` / `pull_request_target` (`synchronize`) when the PR already has an AI status label (`ai: approved`, `ai: changes-requested`, `ai: skipped`, `ai: unknown`, or `ai: not-reviewed`), or when automatic review is disabled/skipped (e.g., `check_run` `skipped`, `< 10 stars` skip banner, or automatic reviews paused). Unlabeled PRs without a CodeRabbit skip event remain unlabeled on `synchronize`. |
 | **Skipped / Throttled** | `ai: skipped` | `#fbca04` | `check_run` concludes with non-`success` / non-`skipped` (e.g., `failure`, `timed_out`, `cancelled`), or review/comment indicates rate limiting (`Review rate limited.`). |
-| **Actionable Findings** | `ai: changes-requested` | `#d93f0b` | `pull_request_review` has state `changes_requested` or reports actionable findings (`Actionable comments posted: N` (`N > 0`), `Outside diff range comments (N)` (`N > 0`), or `## Actionable comments`), or review summary reports actionable comments. |
+| **Actionable Findings** | `ai: changes-requested` | `#d93f0b` | `pull_request_review` has state `changes_requested` or reports actionable findings (`Actionable comments posted: N` (`N > 0`), `Outside diff range comments (N)` (`N > 0`), `Failed pre-merge checks (N)` (`N > 0`), or `## Actionable comments`), or review summary reports actionable comments. |
 | **Approved / Clean** | `ai: approved` | `#0e8a16` | Review summary or `pull_request_review` reports `No actionable comments were generated` / `Actionable comments posted: 0` (or only non-actionable `Nitpick` / `Duplicate` comments), or `pull_request_review` has state `approved`. |
 | **Unknown Verdict** | `ai: unknown` | `#d4c5f9` | A `pull_request_review` from CodeRabbit exists for the current head commit, but its body/state does not match any recognized verdict (`approved`, `changes-requested`, `skipped`, or `not-reviewed`). |
 
