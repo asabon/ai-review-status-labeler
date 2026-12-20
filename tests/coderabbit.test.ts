@@ -286,6 +286,135 @@ describe('CodeRabbitProvider pull_request_review events', () => {
     }
   });
 
+  it('marks COMMENTED review with actionable-findings-layout:v1 and only Additional comments as approved', () => {
+    const payload: WebhookPayload = {
+      action: 'submitted',
+      review: {
+        state: 'COMMENTED',
+        commit_id: 'abc1234567890',
+        user: { login: 'coderabbitai[bot]' },
+        body: [
+          '<!-- coderabbit-ai-generated:v1 -->',
+          '',
+          '<!-- actionable-findings-layout:v1 -->',
+          '',
+          '## Review comments',
+          '',
+          '#### Inline Comments',
+          '',
+          '<dl><dd>',
+          '',
+          '<details>',
+          '<summary>&nbsp;&nbsp;<sub><picture><source media="(prefers-color-scheme: dark)" srcset="https://storage.googleapis.com/coderabbit_public_assets/review-finding-badges-v1/compact-v1/additional-comments-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="https://storage.googleapis.com/coderabbit_public_assets/review-finding-badges-v1/compact-v1/additional-comments.svg" /><img width="136" height="16" alt="Additional comments" src="https://storage.googleapis.com/coderabbit_public_assets/review-finding-badges-v1/compact-v1/additional-comments.svg" /></picture></sub> · 1</summary>',
+          '',
+          '<dl><dd>',
+          '',
+          '<ol>',
+          '<li><div><code>.github/dependabot.yml</code>, lines <code>8–9</code> · <strong>Stability &amp; Availability</strong> · <strong>Minor</strong> · <strong>Low value</strong></div>',
+          '<div>⚠️ <strong>Unverified finding</strong>',
+          'A recheck supported this concern, but it is not stated as a verified finding. It is shown as a likely risk, not as a verified issue.</div>',
+          '<div><strong>Remove the retired <code>reviewers</code> keys from both update entries.</strong></div>',
+          '<!-- cr-comment:v1:86f6f557b8910d024c887c9e --></li>',
+          '</ol>',
+          '',
+          '</dd></dl>',
+          '',
+          '</details>',
+          '',
+          '</dd></dl>',
+          '',
+          '<h6>',
+          '<details>',
+          '<summary><picture><img src="https://storage.googleapis.com/coderabbit_public_assets/review-comment-icons-v1/info.svg" width="12" height="12" align="absmiddle" alt=""></picture> Review info</summary>',
+          '<dl>',
+          '<dd>',
+          '<br>',
+          '',
+          '- **Source mode**: Auto',
+          '- **Review profile**: ASSERTIVE',
+          '- **Plan**: Advanced',
+          '- **Run ID**: `b8fd6c86-f475-44e7-94f7-10e871267b42`',
+          '',
+          '</dd>',
+          '</dl>',
+          '</details>',
+          '</h6>',
+          '',
+          '<!-- This is an auto-generated comment by CodeRabbit for review status -->',
+          '',
+          '<!-- coderabbit-review-publication v1 publication=28cc08c7-9667-4f82-87c6-334f91a95af0 attempt=9ac46d50-4246-498a-94b3-67a1b455bbc3 batch=1/1 -->',
+        ].join('\n'),
+      },
+    };
+
+    expect(provider.evaluate('pull_request_review', payload)).toEqual({
+      kind: 'matched',
+      status: 'approved',
+      reason: 'CodeRabbit pull_request_review reported no actionable findings',
+      targetCommitSha: 'abc1234567890',
+    });
+  });
+
+  it('marks COMMENTED review with actionable-findings-layout:v1 containing both Actionable comments and Additional comments as changes-requested', () => {
+    const payload: WebhookPayload = {
+      action: 'submitted',
+      review: {
+        state: 'COMMENTED',
+        commit_id: 'def5678',
+        user: { login: 'coderabbitai[bot]' },
+        body: [
+          '<!-- coderabbit-ai-generated:v1 -->',
+          '',
+          '<!-- actionable-findings-layout:v1 -->',
+          '',
+          '## Actionable comments',
+          '',
+          '<ol>',
+          '<li><!-- actionable-inline:3e6e147c -->Fix this issue.</li>',
+          '</ol>',
+          '',
+          '## Review comments',
+          '',
+          '<summary><img width="136" height="16" alt="Additional comments" src="https://storage.googleapis.com/coderabbit_public_assets/review-finding-badges-v1/compact-v1/additional-comments.svg" /></summary>',
+        ].join('\n'),
+      },
+    };
+
+    expect(provider.evaluate('pull_request_review', payload)).toEqual({
+      kind: 'matched',
+      status: 'changes-requested',
+      reason: 'CodeRabbit pull_request_review reported actionable findings',
+      targetCommitSha: 'def5678',
+    });
+  });
+
+  it('marks COMMENTED review with actionable-findings-layout:v1 and no recognized sections as unknown', () => {
+    const payload: WebhookPayload = {
+      action: 'submitted',
+      review: {
+        state: 'COMMENTED',
+        commit_id: 'ghi9012',
+        user: { login: 'coderabbitai[bot]' },
+        body: [
+          '<!-- coderabbit-ai-generated:v1 -->',
+          '',
+          '<!-- actionable-findings-layout:v1 -->',
+          '',
+          '## Review comments',
+          '',
+          'Some unrecognized section.',
+        ].join('\n'),
+      },
+    };
+
+    expect(provider.evaluate('pull_request_review', payload)).toEqual({
+      kind: 'matched',
+      status: 'unknown',
+      reason: 'CodeRabbit pull_request_review did not contain a recognized review verdict',
+      targetCommitSha: 'ghi9012',
+    });
+  });
+
   it('marks COMMENTED review with only Failed pre-merge checks (n > 0) as changes-requested', () => {
     const payload: WebhookPayload = {
       action: 'submitted',

@@ -32562,6 +32562,8 @@ const FAILED_PRE_MERGE_CHECKS_REGEX = /\bFailed pre-merge checks\s*\(\s*[1-9]\d*
 const ZERO_FAILED_PRE_MERGE_CHECKS_REGEX = /\bFailed pre-merge checks\s*\(\s*0\s*\)/i;
 const ACTIONABLE_INLINE_REGEX = /<!--\s*actionable-inline:[^>]+-->/i;
 const ACTIONABLE_HEADING_REGEX = /^##\s+Actionable comments\s*$/im;
+const ACTIONABLE_FINDINGS_LAYOUT_REGEX = /<!--\s*actionable-findings-layout:v1\s*-->/i;
+const ADDITIONAL_COMMENTS_BADGE_REGEX = /<img\b[^>]*\balt=["']Additional comments["'][^>]*>/i;
 const ZERO_ACTIONABLE_REGEX = /\bActionable comments posted:\s*0\b/i;
 const NO_ACTIONABLE_REGEX = /\bNo actionable comments were generated\b/i;
 const NON_ACTIONABLE_ONLY_PATTERNS = [
@@ -32677,6 +32679,9 @@ function hasNonPreMergeActionableFindings(body) {
 function hasActionableReviewFindings(body) {
     return hasNonPreMergeActionableFindings(body) || FAILED_PRE_MERGE_CHECKS_REGEX.test(body);
 }
+function hasAdditionalCommentsLayout(body) {
+    return ACTIONABLE_FINDINGS_LAYOUT_REGEX.test(body) && ADDITIONAL_COMMENTS_BADGE_REGEX.test(body);
+}
 function isFailedPreMergeChecksOnlyReview(review) {
     const state = review.state?.toLowerCase() ?? '';
     const body = review.body ?? '';
@@ -32708,7 +32713,8 @@ function evaluateReviewObject(review) {
     if (state === 'approved' ||
         NO_ACTIONABLE_REGEX.test(body) ||
         ZERO_ACTIONABLE_REGEX.test(body) ||
-        NON_ACTIONABLE_ONLY_PATTERNS.some((pattern) => pattern.test(body))) {
+        NON_ACTIONABLE_ONLY_PATTERNS.some((pattern) => pattern.test(body)) ||
+        hasAdditionalCommentsLayout(body)) {
         return {
             kind: 'matched',
             status: 'approved',
