@@ -415,6 +415,82 @@ describe('CodeRabbitProvider pull_request_review events', () => {
     });
   });
 
+  it('marks COMMENTED review with actionable-findings-layout:v1 and only Architecture Findings as changes-requested', () => {
+    const payload: WebhookPayload = {
+      action: 'submitted',
+      review: {
+        state: 'COMMENTED',
+        commit_id: 'arch001',
+        user: { login: 'coderabbitai[bot]' },
+        body: [
+          '<!-- coderabbit-ai-generated:v1 -->',
+          '',
+          '<!-- actionable-findings-layout:v1 -->',
+          '',
+          '## Review comments',
+          '',
+          '#### Architecture Findings',
+          '',
+          '<dl><dd>',
+          '<!-- actionable-architecture-row:start -->',
+          '<!-- severity:minor -->',
+          '<div>Sample architecture finding.</div>',
+          '<!-- actionable-architecture-row:end -->',
+          '</dd></dl>',
+        ].join('\n'),
+      },
+    };
+
+    expect(provider.evaluate('pull_request_review', payload)).toEqual({
+      kind: 'matched',
+      status: 'changes-requested',
+      reason: 'CodeRabbit pull_request_review reported actionable findings',
+      targetCommitSha: 'arch001',
+    });
+  });
+
+  it('marks COMMENTED review with actionable-findings-layout:v1 containing both Architecture Findings and Additional comments as changes-requested', () => {
+    const payload: WebhookPayload = {
+      action: 'submitted',
+      review: {
+        state: 'COMMENTED',
+        commit_id: 'ebdaff967e8e812e6a80e7c5fab2b7d64a3c1104',
+        user: { login: 'coderabbitai[bot]' },
+        body: [
+          '<!-- coderabbit-ai-generated:v1 -->',
+          '',
+          '<!-- actionable-findings-layout:v1 -->',
+          '',
+          '## Review comments',
+          '',
+          '#### Architecture Findings',
+          '',
+          '<details>',
+          '<summary><img width="37" height="16" alt="Minor" src="https://storage.googleapis.com/coderabbit_public_assets/review-finding-badges-v1/compact-v1/minor.svg" /> · 1</summary>',
+          '<!-- actionable-architecture-row:start -->',
+          '<!-- severity:minor -->',
+          '<div>The runner no longer verifies the live PR head for newly recognized reviews.</div>',
+          '<!-- actionable-architecture-row:end -->',
+          '</details>',
+          '',
+          '#### Inline Comments',
+          '',
+          '<details>',
+          '<summary><img width="136" height="16" alt="Additional comments" src="https://storage.googleapis.com/coderabbit_public_assets/review-finding-badges-v1/compact-v1/additional-comments.svg" /> · 1</summary>',
+          '<div>Unverified minor finding.</div>',
+          '</details>',
+        ].join('\n'),
+      },
+    };
+
+    expect(provider.evaluate('pull_request_review', payload)).toEqual({
+      kind: 'matched',
+      status: 'changes-requested',
+      reason: 'CodeRabbit pull_request_review reported actionable findings',
+      targetCommitSha: 'ebdaff967e8e812e6a80e7c5fab2b7d64a3c1104',
+    });
+  });
+
   it('marks COMMENTED review with only Failed pre-merge checks (n > 0) as changes-requested', () => {
     const payload: WebhookPayload = {
       action: 'submitted',
