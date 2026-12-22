@@ -181,6 +181,21 @@ export async function runAction(params: {
     }
   }
 
+  if (ignoredAuthors.size > 0) {
+    const payloadPrNumber =
+      payload.pull_request?.number ??
+      (eventName === 'issue_comment' && payload.issue?.pull_request ? payload.issue.number : undefined);
+    const payloadAuthorLogin = payload.pull_request?.number
+      ? payload.pull_request.user?.login || undefined
+      : eventName === 'issue_comment' && payload.issue?.pull_request
+        ? payload.issue.user?.login || undefined
+        : undefined;
+    if (payloadPrNumber && isIgnoredAuthor(ignoredAuthors, payloadAuthorLogin)) {
+      core.info(`Ignoring ${eventName} event for PR #${payloadPrNumber} by ignored author "${payloadAuthorLogin}"`);
+      return { status: 'ignored', label: '', prNumber: payloadPrNumber };
+    }
+  }
+
   const provider = getProvider(inputs.provider);
   let evaluation = provider.evaluate(eventName, payload);
   let fallbackCheck: { eligible: boolean; targetCommitSha?: string } | undefined;

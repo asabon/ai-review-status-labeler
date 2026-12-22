@@ -111,7 +111,7 @@ To suppress label updates for specific PR authors (such as automated dependency 
 ```
 
 > [!NOTE]
-> `ignore-authors` only suppresses labeling performed by this Action; it does **not** stop CodeRabbit itself from running reviews. To save review quota, combine it with CodeRabbit's own configuration (e.g., `.coderabbit.yaml`).
+> `ignore-authors` only suppresses labeling performed by this Action; it does **not** stop CodeRabbit itself from running reviews. To save review quota, combine it with CodeRabbit's own configuration (e.g., `.coderabbit.yaml`). Existing AI status labels on PRs from newly ignored authors are not removed or transitioned automatically (for example on `synchronize`), so clear them manually if needed.
 
 ### Required Permissions
 

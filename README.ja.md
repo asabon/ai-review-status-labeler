@@ -111,7 +111,7 @@ jobs:
 ```
 
 > [!NOTE]
-> `ignore-authors` は本 Action によるラベル操作のみを抑制します。CodeRabbit 本体のレビュー実行自体は停止しないため、無料枠を節約したい場合は CodeRabbit 側の設定（`.coderabbit.yaml` 等）と併用してください。
+> `ignore-authors` は本 Action によるラベル操作のみを抑制します。CodeRabbit 本体のレビュー実行自体は停止しないため、無料枠を節約したい場合は CodeRabbit 側の設定（`.coderabbit.yaml` 等）と併用してください。また、すでに AI ステータスラベルが付与されている PR の作成者を後から追加しても、既存ラベルの自動削除や `ai: not-reviewed` への遷移は行われないため、必要に応じて手動で整理してください。
 
 ### 必要な権限
 

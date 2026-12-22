@@ -1291,4 +1291,52 @@ describe('runAction ignore-authors', () => {
     expect(mock.rest.pulls.listReviews).toHaveBeenCalledTimes(1);
     expect(mock.getPrLabels()).toEqual(['ai: approved']);
   });
+
+  it('preserves prNumber for ignored author on non-CodeRabbit issue_comment on a PR', async () => {
+    const mock = createMockOctokit({});
+
+    const prCommentOutcome = await runAction({
+      eventName: 'issue_comment',
+      payload: {
+        action: 'created',
+        repository: { owner: { login: 'asabon' }, name: 'test-repo' },
+        issue: {
+          number: 64,
+          user: { login: 'dependabot[bot]' },
+          pull_request: {},
+        },
+        comment: {
+          user: { login: 'octocat' },
+          body: 'Looks good to me',
+        },
+      },
+      inputs: makeInputs({ ignoreAuthors: ['dependabot[bot]'] }),
+      octokit: mock.octokit,
+    });
+
+    expect(prCommentOutcome).toEqual({ status: 'ignored', label: '', prNumber: 64 });
+    expect(mock.rest.pulls.get).not.toHaveBeenCalled();
+    expect(mock.rest.issues.addLabels).not.toHaveBeenCalled();
+
+    const issueCommentOutcome = await runAction({
+      eventName: 'issue_comment',
+      payload: {
+        action: 'created',
+        repository: { owner: { login: 'asabon' }, name: 'test-repo' },
+        issue: {
+          number: 65,
+          user: { login: 'dependabot[bot]' },
+        },
+        comment: {
+          user: { login: 'octocat' },
+          body: 'Regular issue comment',
+        },
+      },
+      inputs: makeInputs({ ignoreAuthors: ['dependabot[bot]'] }),
+      octokit: mock.octokit,
+    });
+
+    expect(issueCommentOutcome).toEqual({ status: 'ignored', label: '', prNumber: undefined });
+    expect(mock.rest.pulls.get).not.toHaveBeenCalled();
+  });
 });
