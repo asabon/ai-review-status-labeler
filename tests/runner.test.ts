@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OctokitClient } from '../src/labels.js';
 import { runAction } from '../src/runner.js';
 import type { ActionInputs, WebhookPayload } from '../src/types.js';
+import { parseAuthorList } from '../src/utils.js';
 
 vi.mock('@actions/core', () => ({
   info: vi.fn(),
@@ -25,6 +26,7 @@ function makeInputs(overrides?: Partial<ActionInputs>): ActionInputs {
       unknown: 'ai: unknown',
     },
     autoCreateLabels: true,
+    ignoreAuthors: [],
     ...overrides,
   };
 }
@@ -41,7 +43,13 @@ interface MockOctokitOptions {
   existingRepoLabels?: string[];
   prLabels?: string[];
   prHeadSha?: string;
-  associatedPrs?: Array<{ number: number; state: string; head: { sha: string; repo?: { fork?: boolean } } }>;
+  prAuthorLogin?: string;
+  associatedPrs?: Array<{
+    number: number;
+    state: string;
+    user?: { login?: string } | null;
+    head: { sha: string; repo?: { fork?: boolean } };
+  }>;
   reviews?: MockReview[];
   removeLabelError?: unknown;
   createLabelError?: unknown;
@@ -89,6 +97,7 @@ function createMockOctokit(options: MockOctokitOptions = {}) {
       get: vi.fn(async ({ pull_number }: { pull_number: number }) => ({
         data: {
           number: pull_number,
+          user: options.prAuthorLogin ? { login: options.prAuthorLogin } : null,
           head: { sha: options.prHeadSha ?? 'head-sha-1' },
           labels: prLabels.map((name) => ({ name })),
         },
@@ -696,6 +705,7 @@ describe('runAction', () => {
       .mockResolvedValueOnce({
         data: {
           number: 6,
+          user: null,
           head: { sha: 'head-sha-a' },
           labels: [],
         },
@@ -703,6 +713,7 @@ describe('runAction', () => {
       .mockResolvedValueOnce({
         data: {
           number: 6,
+          user: null,
           head: { sha: 'head-sha-b' },
           labels: [],
         },
@@ -986,5 +997,259 @@ describe('runAction', () => {
       prNumber: 13,
     });
     expect(mock.getPrLabels()).toEqual(['ai: changes-requested']);
+  });
+});
+
+describe('parseAuthorList', () => {
+  it('parses comma- and newline-separated authors with trimming, empty entry filtering, and lowercasing', () => {
+    expect(parseAuthorList('')).toEqual([]);
+    expect(parseAuthorList('  , \n \r\n  ')).toEqual([]);
+    expect(parseAuthorList('Dependabot[bot], renovate[bot]')).toEqual(['dependabot[bot]', 'renovate[bot]']);
+    expect(parseAuthorList('  dependabot[bot]\n\nRenovate[bot],\r\n  github-actions[bot] , ')).toEqual([
+      'dependabot[bot]',
+      'renovate[bot]',
+      'github-actions[bot]',
+    ]);
+  });
+});
+
+describe('runAction ignore-authors', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('ignores pull_request synchronize for ignored author without extra API calls or label writes', async () => {
+    const mock = createMockOctokit({
+      existingRepoLabels: ['ai: not-reviewed', 'ai: approved'],
+      prLabels: ['ai: approved'],
+    });
+
+    const outcome = await runAction({
+      eventName: 'pull_request',
+      payload: {
+        action: 'synchronize',
+        repository: { owner: { login: 'asabon' }, name: 'test-repo' },
+        pull_request: {
+          number: 55,
+          user: { login: 'dependabot[bot]' },
+          head: { sha: 'new-sha', repo: { fork: false } },
+        },
+      },
+      inputs: makeInputs({ ignoreAuthors: ['dependabot[bot]'] }),
+      octokit: mock.octokit,
+    });
+
+    expect(outcome).toEqual({ status: 'ignored', label: '', prNumber: 55 });
+    expect(mock.rest.pulls.get).not.toHaveBeenCalled();
+    expect(mock.rest.issues.addLabels).not.toHaveBeenCalled();
+    expect(mock.rest.issues.removeLabel).not.toHaveBeenCalled();
+    expect(mock.getPrLabels()).toEqual(['ai: approved']);
+  });
+
+  it('ignores pull_request_target synchronize case-insensitively', async () => {
+    const mock = createMockOctokit({
+      existingRepoLabels: ['ai: not-reviewed', 'ai: approved'],
+      prLabels: ['ai: approved'],
+    });
+
+    const outcome = await runAction({
+      eventName: 'pull_request_target',
+      payload: {
+        action: 'synchronize',
+        repository: { owner: { login: 'asabon' }, name: 'test-repo' },
+        pull_request: {
+          number: 56,
+          user: { login: 'Dependabot[BOT]' },
+          head: { sha: 'new-sha', repo: { fork: false } },
+        },
+      },
+      inputs: makeInputs({ ignoreAuthors: ['  dependabot[bot]  '] }),
+      octokit: mock.octokit,
+    });
+
+    expect(outcome).toEqual({ status: 'ignored', label: '', prNumber: 56 });
+    expect(mock.rest.pulls.get).not.toHaveBeenCalled();
+    expect(mock.getPrLabels()).toEqual(['ai: approved']);
+  });
+
+  it('ignores pull_request_review for ignored author without label writes', async () => {
+    const mock = createMockOctokit({
+      existingRepoLabels: ['ai: approved'],
+      prLabels: [],
+    });
+
+    const outcome = await runAction({
+      eventName: 'pull_request_review',
+      payload: {
+        action: 'submitted',
+        repository: { owner: { login: 'asabon' }, name: 'test-repo' },
+        pull_request: {
+          number: 57,
+          user: { login: 'renovate[bot]' },
+          head: { sha: 'sha-1' },
+        },
+        review: {
+          state: 'approved',
+          commit_id: 'sha-1',
+          user: { login: 'coderabbitai[bot]' },
+          body: 'No actionable comments were generated.',
+        },
+      },
+      inputs: makeInputs({ ignoreAuthors: ['dependabot[bot]', 'renovate[bot]'] }),
+      octokit: mock.octokit,
+    });
+
+    expect(outcome).toEqual({ status: 'ignored', label: '', prNumber: 57 });
+    expect(mock.rest.pulls.get).not.toHaveBeenCalled();
+    expect(mock.rest.issues.addLabels).not.toHaveBeenCalled();
+    expect(mock.getPrLabels()).toEqual([]);
+  });
+
+  it('ignores issue_comment for ignored author without label writes', async () => {
+    const mock = createMockOctokit({
+      existingRepoLabels: ['ai: approved'],
+      prLabels: [],
+      prHeadSha: '8dcbf52251ea218e311c7636c8e840bd5c9850f8',
+    });
+
+    const outcome = await runAction({
+      eventName: 'issue_comment',
+      payload: {
+        action: 'edited',
+        repository: { owner: { login: 'asabon' }, name: 'test-repo' },
+        issue: {
+          number: 58,
+          user: { login: 'dependabot[bot]' },
+          pull_request: {},
+        },
+        comment: {
+          user: { login: 'coderabbitai[bot]' },
+          body: [
+            '<!-- recent_review_status_start -->',
+            'No actionable comments were generated in the recent review.',
+            '<!-- recent_review_status_end -->',
+            '<!-- change_assessment_commit:"8dcbf52251ea218e311c7636c8e840bd5c9850f8" -->',
+          ].join('\n'),
+        },
+      },
+      inputs: makeInputs({ ignoreAuthors: ['dependabot[bot]'] }),
+      octokit: mock.octokit,
+    });
+
+    expect(outcome).toEqual({ status: 'ignored', label: '', prNumber: 58 });
+    expect(mock.rest.issues.addLabels).not.toHaveBeenCalled();
+    expect(mock.getPrLabels()).toEqual([]);
+  });
+
+  it('fetches PR author via pulls.get on check_run when ignoreAuthors is set and skips matching author', async () => {
+    const mock = createMockOctokit({
+      existingRepoLabels: ['ai: not-reviewed'],
+      prHeadSha: 'sha-59',
+      prAuthorLogin: 'dependabot[bot]',
+    });
+
+    const outcome = await runAction({
+      eventName: 'check_run',
+      payload: {
+        action: 'completed',
+        repository: { owner: { login: 'asabon' }, name: 'test-repo' },
+        check_run: {
+          conclusion: 'skipped',
+          head_sha: 'sha-59',
+          app: { slug: 'coderabbitai' },
+          pull_requests: [{ number: 59, head: { sha: 'sha-59' } }],
+        },
+      },
+      inputs: makeInputs({ ignoreAuthors: ['dependabot[bot]'] }),
+      octokit: mock.octokit,
+    });
+
+    expect(outcome).toEqual({ status: 'ignored', label: '', prNumber: 59 });
+    expect(mock.rest.pulls.get).toHaveBeenCalledTimes(1);
+    expect(mock.rest.issues.addLabels).not.toHaveBeenCalled();
+    expect(mock.getPrLabels()).toEqual([]);
+  });
+
+  it('applies label normally on check_run when ignoreAuthors is set and PR author does not match', async () => {
+    const mock = createMockOctokit({
+      existingRepoLabels: ['ai: not-reviewed'],
+      prHeadSha: 'sha-60',
+      prAuthorLogin: 'octocat',
+    });
+
+    const outcome = await runAction({
+      eventName: 'check_run',
+      payload: {
+        action: 'completed',
+        repository: { owner: { login: 'asabon' }, name: 'test-repo' },
+        check_run: {
+          conclusion: 'skipped',
+          head_sha: 'sha-60',
+          app: { slug: 'coderabbitai' },
+          pull_requests: [{ number: 60, head: { sha: 'sha-60' } }],
+        },
+      },
+      inputs: makeInputs({ ignoreAuthors: ['dependabot[bot]'] }),
+      octokit: mock.octokit,
+    });
+
+    expect(outcome).toEqual({ status: 'not-reviewed', label: 'ai: not-reviewed', prNumber: 60 });
+    expect(mock.rest.pulls.get).toHaveBeenCalledTimes(1);
+    expect(mock.getPrLabels()).toEqual(['ai: not-reviewed']);
+  });
+
+  it('does not call pulls.get on check_run skipped when ignoreAuthors is empty', async () => {
+    const mock = createMockOctokit({
+      existingRepoLabels: ['ai: not-reviewed'],
+    });
+
+    const outcome = await runAction({
+      eventName: 'check_run',
+      payload: {
+        action: 'completed',
+        repository: { owner: { login: 'asabon' }, name: 'test-repo' },
+        check_run: {
+          conclusion: 'skipped',
+          head_sha: 'sha-61',
+          app: { slug: 'coderabbitai' },
+          pull_requests: [{ number: 61, head: { sha: 'sha-61' } }],
+        },
+      },
+      inputs: makeInputs({ ignoreAuthors: [] }),
+      octokit: mock.octokit,
+    });
+
+    expect(outcome).toEqual({ status: 'not-reviewed', label: 'ai: not-reviewed', prNumber: 61 });
+    expect(mock.rest.pulls.get).not.toHaveBeenCalled();
+  });
+
+  it('reuses single pulls.get on check_run success fallback and skips listReviews for ignored author', async () => {
+    const headSha = 'sha-62';
+    const mock = createMockOctokit({
+      existingRepoLabels: ['ai: approved'],
+      prHeadSha: headSha,
+      prAuthorLogin: 'dependabot[bot]',
+    });
+
+    const outcome = await runAction({
+      eventName: 'check_run',
+      payload: {
+        action: 'completed',
+        repository: { owner: { login: 'asabon' }, name: 'test-repo' },
+        check_run: {
+          conclusion: 'success',
+          head_sha: headSha,
+          app: { slug: 'coderabbitai' },
+          pull_requests: [{ number: 62, head: { sha: headSha } }],
+        },
+      },
+      inputs: makeInputs({ ignoreAuthors: ['dependabot[bot]'] }),
+      octokit: mock.octokit,
+    });
+
+    expect(outcome).toEqual({ status: 'ignored', label: '', prNumber: 62 });
+    expect(mock.rest.pulls.get).toHaveBeenCalledTimes(1);
+    expect(mock.rest.pulls.listReviews).not.toHaveBeenCalled();
+    expect(mock.getPrLabels()).toEqual([]);
   });
 });

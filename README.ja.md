@@ -97,6 +97,22 @@ jobs:
 > [!NOTE]
 > Fork PR では `pull_request`（`synchronize`）に読み取り専用の `GITHUB_TOKEN` が渡されるため、`ai: not-reviewed` へのラベル遷移は警告を出してスキップされます（`issue_comment`、`pull_request_review`、`check_run` は引き続き書き込み権限で動作します）。外部コントリビューターが Fork PR に Push した際にも古いラベルを遷移させたい場合は、信頼されていない PR コードをチェックアウト・実行**しない**専用ジョブで `pull_request_target`（`types: [synchronize]`）をハンドルしてください。
 
+### 特定の PR 作成者を無視する（任意）
+
+自動更新ボットなど、特定の PR 作成者に対するラベル付与・更新を抑制したい場合は、カンマまたは改行区切りで `ignore-authors` を指定できます：
+
+```yaml
+      - name: Sync AI Review Status
+        uses: asabon/ai-review-status-labeler@v1
+        with:
+          ignore-authors: |
+            dependabot[bot]
+            renovate[bot]
+```
+
+> [!NOTE]
+> `ignore-authors` は本 Action によるラベル操作のみを抑制します。CodeRabbit 本体のレビュー実行自体は停止しないため、無料枠を節約したい場合は CodeRabbit 側の設定（`.coderabbit.yaml` 等）と併用してください。
+
 ### 必要な権限
 
 | 権限 | 理由 |
@@ -121,6 +137,7 @@ jobs:
 | `label-approved` | No | `'ai: approved'` | 対応が必要な指摘なしでレビューを通過した際に付与するラベル。 |
 | `label-unknown` | No | `'ai: unknown'` | 現在の HEAD コミットに対する `pull_request_review` が既知のどの判定にも一致しなかった際に付与するラベル。 |
 | `auto-create-labels` | No | `'true'` | リポジトリに存在しないラベルを自動作成するかどうか（`'true'` / `'false'`）。既存ラベルの色と説明は保持されます。 |
+| `ignore-authors` | No | `''` | ラベル付与・更新を無視する PR 作成者のログイン名リスト。カンマまたは改行区切りで指定でき、大文字・小文字は区別しません（例: `'dependabot[bot], renovate[bot]'`）。 |
 
 ### Outputs
 

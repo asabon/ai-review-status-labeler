@@ -19,6 +19,7 @@ export interface ActionInputs {
   provider: string;
   labels: LabelMap;
   autoCreateLabels: boolean;
+  ignoreAuthors: string[];
 }
 
 export type EvaluationResult =
@@ -47,6 +48,7 @@ export interface WebhookRepo {
 
 export interface WebhookPullRequestRef {
   number?: number;
+  user?: WebhookUser | null;
   head?: {
     sha?: string;
     repo?: WebhookRepo | null;
@@ -65,6 +67,7 @@ export interface WebhookPayload {
   pull_request?: WebhookPullRequestRef;
   issue?: {
     number?: number;
+    user?: WebhookUser | null;
     pull_request?: unknown;
     labels?: WebhookLabel[];
   };

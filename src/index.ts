@@ -2,6 +2,7 @@ import * as core from '@actions/core';
 import * as github from '@actions/github';
 import { runAction } from './runner.js';
 import type { ActionInputs, WebhookPayload } from './types.js';
+import { parseAuthorList } from './utils.js';
 
 function readInputs(): ActionInputs {
   return {
@@ -15,6 +16,7 @@ function readInputs(): ActionInputs {
       unknown: core.getInput('label-unknown') || 'ai: unknown',
     },
     autoCreateLabels: core.getBooleanInput('auto-create-labels'),
+    ignoreAuthors: parseAuthorList(core.getInput('ignore-authors')),
   };
 }
 
