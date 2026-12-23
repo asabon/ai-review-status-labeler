@@ -1339,4 +1339,29 @@ describe('runAction ignore-authors', () => {
     expect(issueCommentOutcome).toEqual({ status: 'ignored', label: '', prNumber: undefined });
     expect(mock.rest.pulls.get).not.toHaveBeenCalled();
   });
+
+  it('still validates unsupported provider before early ignored-author return', async () => {
+    const mock = createMockOctokit({});
+
+    await expect(
+      runAction({
+        eventName: 'issue_comment',
+        payload: {
+          action: 'created',
+          repository: { owner: { login: 'asabon' }, name: 'test-repo' },
+          issue: {
+            number: 66,
+            user: { login: 'dependabot[bot]' },
+            pull_request: {},
+          },
+          comment: {
+            user: { login: 'octocat' },
+            body: 'Hello',
+          },
+        },
+        inputs: makeInputs({ provider: 'unsupported-provider', ignoreAuthors: ['dependabot[bot]'] }),
+        octokit: mock.octokit,
+      }),
+    ).rejects.toThrow(/unsupported-provider/i);
+  });
 });

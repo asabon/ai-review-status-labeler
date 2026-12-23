@@ -181,6 +181,8 @@ export async function runAction(params: {
     }
   }
 
+  const provider = getProvider(inputs.provider);
+
   if (ignoredAuthors.size > 0) {
     const payloadPrNumber =
       payload.pull_request?.number ??
@@ -195,8 +197,6 @@ export async function runAction(params: {
       return { status: 'ignored', label: '', prNumber: payloadPrNumber };
     }
   }
-
-  const provider = getProvider(inputs.provider);
   let evaluation = provider.evaluate(eventName, payload);
   let fallbackCheck: { eligible: boolean; targetCommitSha?: string } | undefined;
 

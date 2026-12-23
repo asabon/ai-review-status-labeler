@@ -33148,6 +33148,7 @@ async function runAction(params) {
             throw error;
         }
     }
+    const provider = (0, index_js_1.getProvider)(inputs.provider);
     if (ignoredAuthors.size > 0) {
         const payloadPrNumber = payload.pull_request?.number ??
             (eventName === 'issue_comment' && payload.issue?.pull_request ? payload.issue.number : undefined);
@@ -33161,7 +33162,6 @@ async function runAction(params) {
             return { status: 'ignored', label: '', prNumber: payloadPrNumber };
         }
     }
-    const provider = (0, index_js_1.getProvider)(inputs.provider);
     let evaluation = provider.evaluate(eventName, payload);
     let fallbackCheck;
     if (evaluation.kind === 'ignored') {
