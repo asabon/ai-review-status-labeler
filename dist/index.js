@@ -32561,6 +32561,7 @@ const FINAL_RISK_COVERED_COMMIT_REGEX = /<!--\s*final_review_risk_coverage:\s*\{
 const FINAL_RISK_SOURCE_COMMIT_REGEX = /<!--\s*final_review_risk_coverage:\s*\{[^}]*"sourceCommitId"\s*:\s*"([0-9a-f]{7,40})"[^}]*\}\s*-->/i;
 const ACTIONABLE_POSTED_REGEX = /\bActionable comments posted:\s*[1-9]\d*/i;
 const OUTSIDE_DIFF_COMMENTS_REGEX = /\bOutside diff range comments\s*\(\s*[1-9]\d*\s*\)/i;
+const ARCHITECTURE_FINDINGS_STILL_APPLY_REGEX = /\bArchitecture findings still apply to this revision\./i;
 const FAILED_PRE_MERGE_CHECKS_REGEX = /\bFailed pre-merge checks\s*\(\s*[1-9]\d*\s*\)/i;
 const ZERO_FAILED_PRE_MERGE_CHECKS_REGEX = /\bFailed pre-merge checks\s*\(\s*0\s*\)/i;
 const ACTIONABLE_INLINE_REGEX = /<!--\s*actionable-inline:[^>]+-->/i;
@@ -32783,6 +32784,14 @@ function evaluateIssueComment(payload) {
                 kind: 'matched',
                 status: 'changes-requested',
                 reason: 'CodeRabbit recent review status reported actionable comments',
+                targetCommitSha,
+            };
+        }
+        if (ARCHITECTURE_FINDINGS_STILL_APPLY_REGEX.test(recentStatusText)) {
+            return {
+                kind: 'matched',
+                status: 'changes-requested',
+                reason: 'CodeRabbit recent review status reported architecture findings still apply',
                 targetCommitSha,
             };
         }

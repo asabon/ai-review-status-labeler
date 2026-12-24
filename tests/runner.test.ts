@@ -294,6 +294,39 @@ describe('runAction', () => {
     expect(mock.getPrLabels()).toEqual(['ai: changes-requested']);
   });
 
+  it('ignores "Architecture findings still apply to this revision." for an outdated commit SHA', async () => {
+    const mock = createMockOctokit({
+      existingRepoLabels: ['ai: changes-requested', 'ai: not-reviewed'],
+      prLabels: ['ai: not-reviewed'],
+      prHeadSha: '2222222222222222222222222222222222222222',
+    });
+
+    const payload: WebhookPayload = {
+      action: 'edited',
+      repository: { owner: { login: 'asabon' }, name: 'test-repo' },
+      issue: { number: 56, pull_request: {} },
+      comment: {
+        user: { login: 'coderabbitai[bot]' },
+        body: [
+          '<!-- recent_review_status_start -->',
+          'Architecture findings still apply to this revision. See Security Architecture Review.',
+          '<!-- recent_review_status_end -->',
+          '<!-- change_assessment_commit:"6b17daec307a808a06df6625e2001ce7095ceb75" -->',
+        ].join('\n'),
+      },
+    };
+
+    const outcome = await runAction({
+      eventName: 'issue_comment',
+      payload,
+      inputs: makeInputs(),
+      octokit: mock.octokit,
+    });
+
+    expect(outcome).toEqual({ status: 'ignored', label: '', prNumber: 56 });
+    expect(mock.getPrLabels()).toEqual(['ai: not-reviewed']);
+  });
+
   it('transitions existing managed labels to not-reviewed on pull_request synchronize', async () => {
     const mock = createMockOctokit({
       existingRepoLabels: ['ai: not-reviewed'],
