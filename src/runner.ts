@@ -223,13 +223,14 @@ export async function runAction(params: {
   const targetCommitSha = evaluation.kind === 'matched' ? evaluation.targetCommitSha : fallbackCheck?.targetCommitSha;
   const needsAuthorFetch = ignoredAuthors.size > 0 && !pr.authorLogin;
 
-  // Fallback and unknown-verdict paths cannot trust the event snapshot's head SHA
-  // (a commit may have been pushed since the event fired), so always fetch live.
+  // Never trust the event snapshot's head SHA when verifying a target commit,
+  // running fallback, or handling an unknown verdict (a newer commit may have
+  // been pushed before this workflow runs).
   // When ignore-authors is configured and the payload omits the PR author (e.g. check_run),
   // reuse the same pulls.get call to resolve both head SHA and author.
   let currentHeadSha = pr.headSha;
   let authorLogin = pr.authorLogin;
-  if (requiresLiveVerification || (targetCommitSha && !currentHeadSha) || needsAuthorFetch) {
+  if (requiresLiveVerification || targetCommitSha || needsAuthorFetch) {
     const livePr = await fetchLivePullRequest(octokit, owner, repo, pr.number);
     currentHeadSha = livePr.headSha;
     authorLogin = authorLogin || livePr.authorLogin;
