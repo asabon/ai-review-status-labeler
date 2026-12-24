@@ -757,6 +757,54 @@ describe('CodeRabbitProvider issue_comment events', () => {
     });
   });
 
+  it('marks recent_review_status with "Architecture findings still apply to this revision." as changes-requested and extracts commit SHA', () => {
+    const payload: WebhookPayload = {
+      action: 'edited',
+      issue: { number: 56, pull_request: {} },
+      comment: {
+        user: { login: 'coderabbitai[bot]' },
+        body: [
+          '<!-- coderabbit-ai-generated:v1 -->',
+          '<!-- This is an auto-generated comment: summarize by coderabbit.ai -->',
+          '<!-- recent_review_status_start -->',
+          '',
+          'Architecture findings still apply to this revision. See Security Architecture Review.',
+          '',
+          '<!-- recent_review_status_end -->',
+          '<!-- final_review_risk_coverage:{"sourceCommitId":"6b17daec307a808a06df6625e2001ce7095ceb75","coveredCommitId":"6b17daec307a808a06df6625e2001ce7095ceb75","kind":"reviewed","pathFiltersExcludedFiles":true} -->',
+          '<!-- change_assessment_commit:"6b17daec307a808a06df6625e2001ce7095ceb75" -->',
+          'This update carried forward earlier architecture findings.',
+          '**Architecture findings**',
+        ].join('\n'),
+      },
+    };
+
+    expect(provider.evaluate('issue_comment', payload)).toEqual({
+      kind: 'matched',
+      status: 'changes-requested',
+      reason: 'CodeRabbit recent review status reported architecture findings still apply',
+      targetCommitSha: '6b17daec307a808a06df6625e2001ce7095ceb75',
+    });
+  });
+
+  it('ignores walkthrough mentioning "Architecture findings still apply to this revision."', () => {
+    const payload: WebhookPayload = {
+      action: 'edited',
+      issue: { number: 56, pull_request: {} },
+      comment: {
+        user: { login: 'coderabbitai[bot]' },
+        body: [
+          '<!-- coderabbit-ai-generated:v1 -->',
+          '<!-- walkthrough_start -->',
+          'Detects "Architecture findings still apply to this revision." in recent review status.',
+          '<!-- walkthrough_end -->',
+        ].join('\n'),
+      },
+    };
+
+    expect(provider.evaluate('issue_comment', payload).kind).toBe('ignored');
+  });
+
   it('ignores walkthrough mentioning Outside diff range comments', () => {
     const payload: WebhookPayload = {
       action: 'edited',
