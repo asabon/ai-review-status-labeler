@@ -32324,6 +32324,7 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 const core = __importStar(__nccwpck_require__(7484));
 const github = __importStar(__nccwpck_require__(3228));
 const runner_js_1 = __nccwpck_require__(4813);
+const utils_js_1 = __nccwpck_require__(1798);
 function readInputs() {
     return {
         githubToken: core.getInput('github-token', { required: true }),
@@ -32336,6 +32337,7 @@ function readInputs() {
             unknown: core.getInput('label-unknown') || 'ai: unknown',
         },
         autoCreateLabels: core.getBooleanInput('auto-create-labels'),
+        ignoreAuthors: (0, utils_js_1.parseAuthorList)(core.getInput('ignore-authors')),
     };
 }
 async function main() {
@@ -33029,17 +33031,32 @@ const github_1 = __nccwpck_require__(3228);
 const labels_js_1 = __nccwpck_require__(4584);
 const index_js_1 = __nccwpck_require__(7486);
 const utils_js_1 = __nccwpck_require__(1798);
+function normalizeIgnoredAuthors(ignoreAuthors) {
+    const normalized = new Set();
+    for (const author of ignoreAuthors) {
+        const entry = author.trim().toLowerCase();
+        if (entry.length > 0) {
+            normalized.add(entry);
+        }
+    }
+    return normalized;
+}
+function isIgnoredAuthor(ignoredAuthors, authorLogin) {
+    return authorLogin !== undefined && ignoredAuthors.has(authorLogin.toLowerCase());
+}
 async function resolvePullRequest(octokit, owner, repo, eventName, payload) {
     if (payload.pull_request?.number) {
         return {
             number: payload.pull_request.number,
             headSha: payload.pull_request.head?.sha,
             isFork: payload.pull_request.head?.repo?.fork,
+            authorLogin: payload.pull_request.user?.login || undefined,
         };
     }
     if (eventName === 'issue_comment' && payload.issue?.number && payload.issue.pull_request) {
         return {
             number: payload.issue.number,
+            authorLogin: payload.issue.user?.login || undefined,
         };
     }
     if (eventName === 'check_run' && payload.check_run) {
@@ -33063,19 +33080,23 @@ async function resolvePullRequest(octokit, owner, repo, eventName, payload) {
                     number: matchingPr.number,
                     headSha: matchingPr.head.sha,
                     isFork: matchingPr.head.repo?.fork,
+                    authorLogin: matchingPr.user?.login || undefined,
                 };
             }
         }
     }
     return undefined;
 }
-async function fetchLiveHeadSha(octokit, owner, repo, prNumber) {
+async function fetchLivePullRequest(octokit, owner, repo, prNumber) {
     const { data: prData } = await octokit.rest.pulls.get({
         owner,
         repo,
         pull_number: prNumber,
     });
-    return prData.head.sha;
+    return {
+        headSha: prData.head.sha,
+        authorLogin: prData.user?.login || undefined,
+    };
 }
 async function runAction(params) {
     const { eventName, payload, inputs } = params;
@@ -33085,6 +33106,7 @@ async function runAction(params) {
         throw new Error('Missing repository owner or name in webhook payload');
     }
     const octokit = params.octokit ?? (0, github_1.getOctokit)(inputs.githubToken);
+    const ignoredAuthors = normalizeIgnoredAuthors(inputs.ignoreAuthors);
     if (eventName === 'pull_request' || eventName === 'pull_request_target') {
         if (payload.action !== 'synchronize') {
             core.info(`Ignoring ${eventName} action "${payload.action ?? 'unknown'}"`);
@@ -33094,6 +33116,13 @@ async function runAction(params) {
         if (!pr) {
             core.info(`Could not resolve pull request number for ${eventName} event`);
             return { status: 'ignored', label: '' };
+        }
+        if (ignoredAuthors.size > 0) {
+            const authorLogin = pr.authorLogin || (await fetchLivePullRequest(octokit, owner, repo, pr.number)).authorLogin;
+            if (isIgnoredAuthor(ignoredAuthors, authorLogin)) {
+                core.info(`Ignoring ${eventName} event for PR #${pr.number} by ignored author "${authorLogin}"`);
+                return { status: 'ignored', label: '', prNumber: pr.number };
+            }
         }
         try {
             const appliedLabel = await (0, labels_js_1.markNotReviewedIfManaged)({
@@ -33120,6 +33149,19 @@ async function runAction(params) {
         }
     }
     const provider = (0, index_js_1.getProvider)(inputs.provider);
+    if (ignoredAuthors.size > 0) {
+        const payloadPrNumber = payload.pull_request?.number ??
+            (eventName === 'issue_comment' && payload.issue?.pull_request ? payload.issue.number : undefined);
+        const payloadAuthorLogin = payload.pull_request?.number
+            ? payload.pull_request.user?.login || undefined
+            : eventName === 'issue_comment' && payload.issue?.pull_request
+                ? payload.issue.user?.login || undefined
+                : undefined;
+        if (payloadPrNumber && isIgnoredAuthor(ignoredAuthors, payloadAuthorLogin)) {
+            core.info(`Ignoring ${eventName} event for PR #${payloadPrNumber} by ignored author "${payloadAuthorLogin}"`);
+            return { status: 'ignored', label: '', prNumber: payloadPrNumber };
+        }
+    }
     let evaluation = provider.evaluate(eventName, payload);
     let fallbackCheck;
     if (evaluation.kind === 'ignored') {
@@ -33134,13 +33176,27 @@ async function runAction(params) {
         core.info(`No pull request associated with ${eventName} event; skipping`);
         return { status: 'ignored', label: '' };
     }
+    if (isIgnoredAuthor(ignoredAuthors, pr.authorLogin)) {
+        core.info(`Ignoring ${eventName} event for PR #${pr.number} by ignored author "${pr.authorLogin}"`);
+        return { status: 'ignored', label: '', prNumber: pr.number };
+    }
     const requiresLiveVerification = evaluation.kind === 'ignored' || evaluation.status === 'unknown';
     const targetCommitSha = evaluation.kind === 'matched' ? evaluation.targetCommitSha : fallbackCheck?.targetCommitSha;
+    const needsAuthorFetch = ignoredAuthors.size > 0 && !pr.authorLogin;
     // Fallback and unknown-verdict paths cannot trust the event snapshot's head SHA
     // (a commit may have been pushed since the event fired), so always fetch live.
-    let currentHeadSha = requiresLiveVerification ? await fetchLiveHeadSha(octokit, owner, repo, pr.number) : pr.headSha;
-    if (targetCommitSha && !currentHeadSha) {
-        currentHeadSha = await fetchLiveHeadSha(octokit, owner, repo, pr.number);
+    // When ignore-authors is configured and the payload omits the PR author (e.g. check_run),
+    // reuse the same pulls.get call to resolve both head SHA and author.
+    let currentHeadSha = pr.headSha;
+    let authorLogin = pr.authorLogin;
+    if (requiresLiveVerification || (targetCommitSha && !currentHeadSha) || needsAuthorFetch) {
+        const livePr = await fetchLivePullRequest(octokit, owner, repo, pr.number);
+        currentHeadSha = livePr.headSha;
+        authorLogin = authorLogin || livePr.authorLogin;
+    }
+    if (isIgnoredAuthor(ignoredAuthors, authorLogin)) {
+        core.info(`Ignoring ${eventName} event for PR #${pr.number} by ignored author "${authorLogin}"`);
+        return { status: 'ignored', label: '', prNumber: pr.number };
     }
     if (targetCommitSha && currentHeadSha && !(0, utils_js_1.commitShasMatch)(targetCommitSha, currentHeadSha)) {
         core.info(`Ignoring outdated ${eventName} result for commit ${targetCommitSha} (PR #${pr.number} head is ${currentHeadSha})`);
@@ -33159,7 +33215,7 @@ async function runAction(params) {
         if (fallbackEvaluation.kind === 'matched') {
             evaluation = fallbackEvaluation;
             if (evaluation.targetCommitSha) {
-                const liveHeadSha = await fetchLiveHeadSha(octokit, owner, repo, pr.number);
+                const liveHeadSha = (await fetchLivePullRequest(octokit, owner, repo, pr.number)).headSha;
                 if (!(0, utils_js_1.commitShasMatch)(evaluation.targetCommitSha, liveHeadSha)) {
                     core.info(`Ignoring outdated fallback review for commit ${evaluation.targetCommitSha} (PR #${pr.number} head is ${liveHeadSha})`);
                     return { status: 'ignored', label: '', prNumber: pr.number };
@@ -33202,6 +33258,7 @@ async function runAction(params) {
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.commitShasMatch = commitShasMatch;
+exports.parseAuthorList = parseAuthorList;
 /**
  * Compare two commit SHAs allowing abbreviated (7+ char) prefixes.
  */
@@ -33209,6 +33266,15 @@ function commitShasMatch(expectedSha, actualSha) {
     const a = expectedSha.toLowerCase();
     const b = actualSha.toLowerCase();
     return a === b || a.startsWith(b) || b.startsWith(a);
+}
+/**
+ * Parse a comma- or newline-separated list of GitHub logins into normalized lowercase strings.
+ */
+function parseAuthorList(raw) {
+    return raw
+        .split(/[,\r\n]+/)
+        .map((entry) => entry.trim().toLowerCase())
+        .filter((entry) => entry.length > 0);
 }
 
 

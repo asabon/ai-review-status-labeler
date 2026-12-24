@@ -38,6 +38,10 @@ inputs:
     description: 'Automatically create missing labels in the repository'
     required: false
     default: 'true'
+  ignore-authors:
+    description: 'Comma- or newline-separated list of PR author logins to ignore (case-insensitive, e.g. dependabot[bot])'
+    required: false
+    default: ''
 
 outputs:
   status:

@@ -97,6 +97,22 @@ If you prefer custom label names, provide them via `with:`:
 > [!NOTE]
 > For fork PRs, `pull_request` (`synchronize`) receives a read-only `GITHUB_TOKEN`, so transitioning labels to `ai: not-reviewed` is skipped with a warning (while `issue_comment`, `pull_request_review`, and `check_run` still run with write permissions). If you also want stale labels transitioned when external contributors push to fork PRs, handle `pull_request_target` (`types: [synchronize]`) in a dedicated job that does **not** check out or execute untrusted PR code.
 
+### Ignoring Specific PR Authors (Optional)
+
+To suppress label updates for specific PR authors (such as automated dependency bots), pass a comma- or newline-separated list to `ignore-authors`:
+
+```yaml
+      - name: Sync AI Review Status
+        uses: asabon/ai-review-status-labeler@v1
+        with:
+          ignore-authors: |
+            dependabot[bot]
+            renovate[bot]
+```
+
+> [!NOTE]
+> `ignore-authors` only suppresses labeling performed by this Action; it does **not** stop CodeRabbit itself from running reviews. To save review quota, combine it with CodeRabbit's own configuration (e.g., `.coderabbit.yaml`). Existing AI status labels on PRs from newly ignored authors are not removed or transitioned automatically (for example on `synchronize`), so clear them manually if needed.
+
 ### Required Permissions
 
 | Permission | Reason |
@@ -121,6 +137,7 @@ If you prefer custom label names, provide them via `with:`:
 | `label-approved` | No | `'ai: approved'` | Label to assign when review passes with no actionable issues. |
 | `label-unknown` | No | `'ai: unknown'` | Label to assign when a `pull_request_review` on the current head commit does not match any recognized verdict. |
 | `auto-create-labels` | No | `'true'` | Automatically create missing labels in the repository (`'true'` / `'false'`). Existing labels keep their current colors and descriptions. |
+| `ignore-authors` | No | `''` | Comma- or newline-separated list of PR author logins to ignore (case-insensitive, e.g., `'dependabot[bot], renovate[bot]'`). |
 
 ### Outputs
 
