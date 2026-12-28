@@ -16,7 +16,7 @@ AI コードレビュー（CodeRabbit など）の結果を解析し、Pull Requ
 - **排他的なステータスラベル管理:** 新しいラベルを付与する際、既存の管理対象ラベルを自動的に削除して常に最新の 1 つのみ維持します。
 - **レート制限・スキップ検知:** レート制限やチェック失敗によるスキップ（`ai: skipped`）と、自動レビュー無効・未レビュー状態のスキップ（`check_run` の `skipped`、`< 10 stars` スキップバナー、自動レビュー一時停止時の `ai: not-reviewed`）を判別します。`@coderabbitai rate limits` への情報返信（`Reviews are available now.`）での誤検知も防ぎます。
 - **競合状態（Race Condition）対策:** `approved` / `changes-requested` の判定をレビューおよびサマリーコメントイベントに委ね、`check_run`（`success`）が指摘内容を上書きしないようにしています。
-- **古いコミットの結果をガード:** `check_run.head_sha`、`review.commit_id`、および CodeRabbit コメントに埋め込まれたコミットメタデータを PR の現在の `head.sha` と照合し、古いコミットに対する遅延イベントを無視します。
+- **古いコミットの結果をガード:** `check_run.head_sha`、`review.commit_id`、および CodeRabbit コメントに埋め込まれたコミットメタデータを GitHub API から取得したライブの PR `head.sha` と照合し、ワークフロー実行前に新しいコミットが Push された場合でも古いコミットの遅延結果を無視します。
 - **Push 時の古いラベル遷移:** `pull_request` / `pull_request_target`（`synchronize`）に対応し、新しいコミットが Push された際に既存の AI ステータスラベルを `ai: not-reviewed` へ戻します（AI ステータスラベルが付いていない PR には手を付けません）。
 - **不足ラベルの自動作成:** リポジトリに存在しないステータスラベルをデフォルトの色・説明付きで自動作成します。既存ラベルの色や説明がユーザーによってカスタマイズされている場合はそのまま保持します。
 - **Fork PR 対応:** Fork からの PR で `pull_request (synchronize)` が読み取り専用の `GITHUB_TOKEN`（`403`）で実行された場合は警告ログを出して正常終了し、`issue_comment`、`pull_request_review`、`check_run` では引き続きラベルを同期します。

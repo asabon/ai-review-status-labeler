@@ -167,6 +167,7 @@ describe('runAction', () => {
     const mock = createMockOctokit({
       existingRepoLabels: [],
       prLabels: [],
+      prHeadSha: 'eaeedae5b6232e83ee531513c97bbdfd8d14b15c',
     });
 
     const payload: WebhookPayload = {
@@ -204,6 +205,7 @@ describe('runAction', () => {
   it('handles 422 race condition when another workflow creates the label first', async () => {
     const mock = createMockOctokit({
       existingRepoLabels: [],
+      prHeadSha: 'sha-1',
       createLabelError: Object.assign(new Error('Validation Failed'), { status: 422 }),
     });
 
@@ -232,6 +234,7 @@ describe('runAction', () => {
   it('resolves PR via commit lookup when check_run.pull_requests is empty', async () => {
     const mock = createMockOctokit({
       existingRepoLabels: ['ai: not-reviewed'],
+      prHeadSha: 'sha-42',
       associatedPrs: [{ number: 42, state: 'open', head: { sha: 'sha-42' } }],
     });
 
@@ -1232,9 +1235,10 @@ describe('runAction ignore-authors', () => {
     expect(mock.getPrLabels()).toEqual(['ai: not-reviewed']);
   });
 
-  it('does not call pulls.get on check_run skipped when ignoreAuthors is empty', async () => {
+  it('verifies live PR head SHA on check_run skipped even when ignoreAuthors is empty', async () => {
     const mock = createMockOctokit({
       existingRepoLabels: ['ai: not-reviewed'],
+      prHeadSha: 'sha-61',
     });
 
     const outcome = await runAction({
@@ -1254,7 +1258,67 @@ describe('runAction ignore-authors', () => {
     });
 
     expect(outcome).toEqual({ status: 'not-reviewed', label: 'ai: not-reviewed', prNumber: 61 });
-    expect(mock.rest.pulls.get).not.toHaveBeenCalled();
+    expect(mock.rest.pulls.get).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores recognized pull_request_review when live PR head moved past event snapshot SHA', async () => {
+    const mock = createMockOctokit({
+      existingRepoLabels: ['ai: approved', 'ai: not-reviewed'],
+      prLabels: ['ai: not-reviewed'],
+      prHeadSha: 'commit-b',
+    });
+
+    const outcome = await runAction({
+      eventName: 'pull_request_review',
+      payload: {
+        action: 'submitted',
+        repository: { owner: { login: 'asabon' }, name: 'test-repo' },
+        pull_request: {
+          number: 54,
+          head: { sha: 'commit-a' },
+        },
+        review: {
+          state: 'approved',
+          commit_id: 'commit-a',
+          user: { login: 'coderabbitai[bot]' },
+          body: 'No actionable comments were generated in the recent review.',
+        },
+      },
+      inputs: makeInputs(),
+      octokit: mock.octokit,
+    });
+
+    expect(outcome).toEqual({ status: 'ignored', label: '', prNumber: 54 });
+    expect(mock.rest.pulls.get).toHaveBeenCalledTimes(1);
+    expect(mock.getPrLabels()).toEqual(['ai: not-reviewed']);
+  });
+
+  it('ignores skipped check_run when live PR head moved past event snapshot SHA', async () => {
+    const mock = createMockOctokit({
+      existingRepoLabels: ['ai: not-reviewed', 'ai: approved'],
+      prLabels: ['ai: approved'],
+      prHeadSha: 'commit-b',
+    });
+
+    const outcome = await runAction({
+      eventName: 'check_run',
+      payload: {
+        action: 'completed',
+        repository: { owner: { login: 'asabon' }, name: 'test-repo' },
+        check_run: {
+          conclusion: 'skipped',
+          head_sha: 'commit-a',
+          app: { slug: 'coderabbitai' },
+          pull_requests: [{ number: 54, head: { sha: 'commit-a' } }],
+        },
+      },
+      inputs: makeInputs(),
+      octokit: mock.octokit,
+    });
+
+    expect(outcome).toEqual({ status: 'ignored', label: '', prNumber: 54 });
+    expect(mock.rest.pulls.get).toHaveBeenCalledTimes(1);
+    expect(mock.getPrLabels()).toEqual(['ai: approved']);
   });
 
   it('reuses single pulls.get on check_run success fallback and skips listReviews for ignored author', async () => {
