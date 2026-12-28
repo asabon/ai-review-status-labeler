@@ -27,7 +27,7 @@
     "@actions/github": "^8.0.1"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.11",
+    "@biomejs/biome": "2.6.12",
     "@types/node": "^26.6.12",
     "@vercel/ncc": "^0.45.1",
     "typescript": "^6.0.3",
